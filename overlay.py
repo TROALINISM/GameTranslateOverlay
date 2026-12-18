@@ -1,0 +1,669 @@
+"""
+Game Translate Overlay - live translation of in-game chat.
+
+Runs in the system tray.
+  Ctrl+Shift+R  select the chat area on screen (drag a box)
+  Ctrl+Shift+T  show / hide the translation overlay
+  Ctrl+Shift+Y  type a message, it gets translated and typed into the game chat
+
+Chat text is read with the OCR built into Windows, translated by the first
+working service out of 21 free translators (automatic fallback), and shown in
+an always-on-top, click-through box.
+"""
+import asyncio
+import ctypes
+import hashlib
+import json
+import logging
+import os
+import queue
+import sys
+import threading
+import time
+import tkinter as tk
+
+import keyboard
+import mss
+import pystray
+import winocr
+from PIL import Image, ImageDraw, ImageOps
+
+import engines
+
+APP_NAME = "GameTranslateOverlay"
+VERSION = "1.0.0"
+
+# ---------------------------------------------------------------- setup
+try:  # make tkinter and screen-capture coordinates agree on scaled displays
+    ctypes.windll.shcore.SetProcessDpiAwareness(2)
+except Exception:
+    ctypes.windll.user32.SetProcessDPIAware()
+
+DATA_DIR = os.path.join(os.environ.get("APPDATA", os.path.expanduser("~")), APP_NAME)
+os.makedirs(DATA_DIR, exist_ok=True)
+CFG_PATH = os.path.join(DATA_DIR, "config.json")
+LOG_PATH = os.path.join(DATA_DIR, "log.txt")
+
+logging.basicConfig(
+    filename=LOG_PATH, filemode="w", level=logging.WARNING, encoding="utf-8",
+    format="%(asctime)s %(levelname)s %(message)s",
+)
+log = logging.getLogger(APP_NAME)
+log.setLevel(logging.INFO)  # our messages at INFO, third-party libraries only WARNING+
+
+LANGS = [
+    ("en", "English"), ("ar", "Arabic"), ("es", "Spanish"), ("fr", "French"), ("de", "German"),
+    ("it", "Italian"), ("pt", "Portuguese"), ("ru", "Russian"), ("tr", "Turkish"), ("pl", "Polish"),
+    ("nl", "Dutch"), ("uk", "Ukrainian"), ("ja", "Japanese"), ("ko", "Korean"),
+    ("zh-CN", "Chinese (Simplified)"), ("zh-TW", "Chinese (Traditional)"), ("vi", "Vietnamese"),
+    ("th", "Thai"), ("id", "Indonesian"), ("hi", "Hindi"), ("sv", "Swedish"), ("fa", "Persian"),
+]
+
+DEFAULT_CFG = {
+    "region": None,               # [x, y, w, h] of the game chat, set with the region hotkey
+    "target_lang": "en",          # your language: chat is translated into this
+    "source_lang": "auto",        # language of the chat ("auto" = detect; fewer translators support auto)
+    "reply_lang": "es",           # your typed replies are translated into this
+    "ocr_lang": "auto",           # Windows OCR language tag, e.g. "en-US"; "auto" = best installed match
+    "engines": [e[0] for e in engines.ENGINES],  # enabled translators, tried in this order
+    "interval": 0.8,              # seconds between screen captures
+    "position": "below",          # over | below | above | right
+    "font_size": 13,
+    "opacity": 0.85,
+    "max_lines": 12,
+    "hotkey_toggle": "ctrl+shift+t",
+    "hotkey_region": "ctrl+shift+r",
+    "hotkey_reply": "ctrl+shift+y",
+    "reply_chat_key": "",         # key that opens the game's chat box first, e.g. "enter" or "t"; "" = none
+    "reply_send": True,           # press Enter after typing the reply
+    "start_visible": False,       # show the overlay right away when the app starts
+}
+
+
+def load_cfg():
+    cfg = json.loads(json.dumps(DEFAULT_CFG))
+    if os.path.exists(CFG_PATH):
+        try:
+            with open(CFG_PATH, encoding="utf-8") as f:
+                user = json.load(f)
+            cfg.update({k: v for k, v in user.items() if k in DEFAULT_CFG})
+        except Exception as e:
+            log.error("config unreadable, using defaults: %s", e)
+    # keep only engine ids that exist
+    cfg["engines"] = [e for e in cfg["engines"] if e in engines.ENGINE_BY_ID] or DEFAULT_CFG["engines"]
+    return cfg
+
+
+def save_cfg(cfg):
+    tmp = CFG_PATH + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(cfg, f, indent=2, ensure_ascii=False)
+    os.replace(tmp, CFG_PATH)
+
+
+def installed_ocr_langs():
+    try:
+        from winrt.windows.media.ocr import OcrEngine
+        return [l.language_tag for l in OcrEngine.available_recognizer_languages]
+    except Exception as e:
+        log.error("cannot list OCR languages: %s", e)
+        return []
+
+
+def make_click_through(win):
+    GWL_EXSTYLE = -20
+    flags = 0x80000 | 0x20 | 0x80 | 0x08000000  # LAYERED | TRANSPARENT | TOOLWINDOW | NOACTIVATE
+    hwnd = ctypes.windll.user32.GetParent(win.winfo_id())
+    style = ctypes.windll.user32.GetWindowLongW(hwnd, GWL_EXSTYLE)
+    ctypes.windll.user32.SetWindowLongW(hwnd, GWL_EXSTYLE, style | flags)
+
+
+def focus_window(hwnd):
+    """Bring a window to the front. Windows only lets the foreground thread change focus,
+    so temporarily attach our input queue to it (no fake key presses needed)."""
+    u32, k32 = ctypes.windll.user32, ctypes.windll.kernel32
+    fg = u32.GetForegroundWindow()
+    if fg == hwnd:
+        return
+    fg_thread = u32.GetWindowThreadProcessId(fg, None)
+    me = k32.GetCurrentThreadId()
+    attached = fg_thread and fg_thread != me and u32.AttachThreadInput(me, fg_thread, True)
+    try:
+        u32.ShowWindow(hwnd, 5)  # SW_SHOW
+        u32.BringWindowToTop(hwnd)
+        u32.SetForegroundWindow(hwnd)
+        u32.SetFocus(hwnd)
+    finally:
+        if attached:
+            u32.AttachThreadInput(me, fg_thread, False)
+
+
+async def _await(op):
+    return await op
+
+
+# ---------------------------------------------------------------- worker
+class Worker(threading.Thread):
+    """Capture -> OCR -> translate loop; pushes lists of translated lines to app.out."""
+
+    def __init__(self, app):
+        super().__init__(daemon=True)
+        self.app = app
+        self.cache = {}
+        self.last_hash = None
+        self.loop = asyncio.new_event_loop()
+        self.last_error_note = 0
+
+    def reset(self):
+        self.cache.clear()
+        self.last_hash = None
+
+    def ocr_lang(self):
+        cfg = self.app.cfg
+        avail = self.app.ocr_langs
+        if cfg["ocr_lang"] != "auto" and cfg["ocr_lang"] in avail:
+            return cfg["ocr_lang"]
+        src = cfg["source_lang"]
+        if src != "auto":
+            for tag in avail:
+                if tag.lower().startswith(src.split("-")[0].lower()):
+                    return tag
+        for tag in avail:  # English OCR reads most Latin-script languages fine
+            if tag.lower().startswith("en"):
+                return tag
+        return avail[0] if avail else "en-US"
+
+    def ocr(self, img):
+        # small chat text: grayscale + 2x upscale improves OCR a lot
+        img = ImageOps.grayscale(img).resize((img.width * 2, img.height * 2), Image.LANCZOS)
+        res = self.loop.run_until_complete(_await(winocr.recognize_pil(img, self.ocr_lang())))
+        return [ln.text.strip() for ln in res.lines if len(ln.text.strip()) > 1]
+
+    def translate(self, lines):
+        cfg = self.app.cfg
+        todo = list(dict.fromkeys(l for l in lines if l not in self.cache))
+        if todo:
+            try:
+                out, name = engines.translate_chain(todo, cfg["source_lang"], cfg["target_lang"],
+                                                    cfg["engines"], log=log.info)
+                self.app.engine_used = name
+                self.cache.update(zip(todo, out))
+                log.info("translated %d line(s) via %s: %r", len(todo), name, out[:3])
+            except Exception as e:
+                log.error("%s", e)
+                if time.time() - self.last_error_note > 60:
+                    self.last_error_note = time.time()
+                    self.app.notify("All translators failed. Check your internet connection, "
+                                    "or set the chat language in the tray menu.")
+                return [f"⚠ {l}" for l in lines]
+        if len(self.cache) > 3000:
+            self.cache.clear()
+        return [self.cache.get(l, l) for l in lines]
+
+    def run(self):
+        sct = None
+        last_err = None
+        while not self.app.quitting:
+            cfg = self.app.cfg
+            if not self.app.enabled or not cfg["region"]:
+                time.sleep(0.2)
+                continue
+            x, y, w, h = cfg["region"]
+            try:
+                if sct is None:
+                    sct = mss.MSS()
+                shot = sct.grab({"left": x, "top": y, "width": w, "height": h})
+                img = Image.frombytes("RGB", shot.size, shot.rgb)
+                digest = hashlib.md5(img.tobytes()).hexdigest()
+                if digest != self.last_hash:
+                    self.last_hash = digest
+                    lines = self.ocr(img)[-cfg["max_lines"]:]
+                    self.app.out.put(self.translate(lines) if lines else [])
+                last_err = None
+            except Exception as e:
+                # e.g. screen locked / display asleep: retry quietly, log each new error once
+                if str(e) != last_err:
+                    last_err = str(e)
+                    log.exception("worker error (will keep retrying): %s", e)
+                try:
+                    sct and sct.close()
+                except Exception:
+                    pass
+                sct = None
+                time.sleep(2)
+            time.sleep(max(0.2, float(cfg["interval"])))
+
+
+# ---------------------------------------------------------------- self-test
+def self_test(cfg):
+    """Checks OCR + translation without needing the screen. Returns (ok, report)."""
+    report, ok = [], True
+    langs = installed_ocr_langs()
+    report.append(f"OCR languages installed: {', '.join(langs) or 'NONE'}")
+    try:
+        img = Image.new("RGB", (520, 60), "white")
+        ImageDraw.Draw(img).text((10, 12), "Hola amigos, buena suerte", fill="black", font_size=30)
+        tag = next((t for t in langs if t.lower().startswith("en")), langs[0] if langs else "en-US")
+        res = asyncio.run(_await(winocr.recognize_pil(img, tag)))
+        text = " ".join(l.text for l in res.lines)
+        report.append(f"OCR ({tag}): {text!r}")
+        ok &= "amigos" in text.lower()
+    except Exception as e:
+        ok = False
+        report.append(f"OCR FAILED: {e}")
+    try:
+        out, name = engines.translate_chain(["Hola amigos, buena suerte"], "es", cfg["target_lang"],
+                                            cfg["engines"], log=log.info)
+        report.append(f"Translation via {name}: {out[0]!r}")
+    except Exception as e:
+        ok = False
+        report.append(f"TRANSLATION FAILED: {e}")
+    report.insert(0, "SELF-TEST " + ("PASSED" if ok else "FAILED"))
+    log.info("\n".join(report))
+    return ok, "\n".join(report)
+
+
+def test_engines(cfg):
+    """Tries every translator once (Spanish -> your language). Returns (n_ok, report)."""
+    from concurrent.futures import ThreadPoolExecutor
+
+    def one(e):
+        eid, name, fn = e
+        t0 = time.time()
+        try:
+            out = fn(["Hola amigos, buena suerte"], "es", cfg["target_lang"])[0].strip()
+            return bool(out) and out != "None", f"OK    {name} ({time.time() - t0:.1f}s): {out[:40]}"
+        except Exception as ex:
+            return False, f"FAIL  {name}: {type(ex).__name__} {str(ex)[:60]}"
+
+    with ThreadPoolExecutor(8) as ex:
+        results = list(ex.map(one, engines.ENGINES))
+    n_ok = sum(r[0] for r in results)
+    rep = f"{n_ok}/{len(results)} translators working\n" + "\n".join(r[1] for r in results)
+    log.info(rep)
+    return n_ok, rep
+
+
+# ---------------------------------------------------------------- app
+class App:
+    def __init__(self):
+        self.cfg = load_cfg()
+        save_cfg(self.cfg)
+        self.ocr_langs = installed_ocr_langs()
+        self.enabled = False
+        self.quitting = False
+        self.engine_used = "-"
+        self.reply_win = None
+        self.out = queue.Queue()
+        self.cmds = queue.Queue()
+
+        self.root = tk.Tk()
+        self.root.withdraw()
+        self.build_overlay()
+
+        self.tray = pystray.Icon(APP_NAME, self.icon_image(), f"Game Translate Overlay {VERSION}", self.menu())
+        self.tray.run_detached()
+        self.register_hotkeys()
+
+        self.worker = Worker(self)
+        self.worker.start()
+        self.root.after(50, self.pump)
+        if self.cfg["start_visible"] and self.cfg["region"]:
+            self.root.after(500, lambda: self.cmds.put("toggle"))
+        self.root.after(1500, lambda: self.notify(
+            f"Running in the tray. {self.cfg['hotkey_region'].upper()} = select chat, "
+            f"{self.cfg['hotkey_toggle'].upper()} = show/hide, {self.cfg['hotkey_reply'].upper()} = reply."))
+        log.info("started v%s, OCR languages: %s", VERSION, self.ocr_langs)
+
+    # ---------- ui pieces
+    def build_overlay(self):
+        self.overlay = tk.Toplevel(self.root)
+        self.overlay.overrideredirect(True)
+        self.overlay.attributes("-topmost", True)
+        self.overlay.attributes("-alpha", float(self.cfg["opacity"]))
+        self.overlay.configure(bg="#111111")
+        self.label = tk.Label(self.overlay, text="", fg="#ffffff", bg="#111111", justify="left",
+                              anchor="nw", font=("Segoe UI", int(self.cfg["font_size"])), padx=8, pady=6)
+        self.label.pack(fill="both", expand=True)
+        self.overlay.withdraw()
+        self.overlay.update_idletasks()
+        make_click_through(self.overlay)
+
+    def notify(self, msg):
+        try:
+            self.tray.notify(msg, "Game Translate Overlay")
+        except Exception:
+            pass
+
+    def register_hotkeys(self):
+        for h in getattr(self, "_hotkeys", []):
+            try:
+                keyboard.remove_hotkey(h)
+            except Exception:
+                pass
+        self._hotkeys = []
+        for key, cmd in (("hotkey_toggle", "toggle"), ("hotkey_region", "region"), ("hotkey_reply", "reply")):
+            try:
+                self._hotkeys.append(keyboard.add_hotkey(self.cfg[key], lambda c=cmd: self.cmds.put(c)))
+            except Exception as e:
+                log.error("bad hotkey %s=%r: %s", key, self.cfg[key], e)
+                self.notify(f"Invalid hotkey in settings: {key} = {self.cfg[key]}")
+
+    def icon_image(self):
+        img = Image.new("RGBA", (64, 64), (0, 0, 0, 0))
+        d = ImageDraw.Draw(img)
+        d.rounded_rectangle((2, 2, 62, 62), 14, fill=(40, 120, 220) if self.enabled else (95, 95, 95))
+        d.text((32, 32), "Tr", fill="white", font_size=32, anchor="mm")
+        return img
+
+    def menu(self):
+        put = lambda c: (lambda *_: self.cmds.put(c))
+
+        def lang_menu(key, with_auto=False):
+            items = [("auto", "Auto-detect")] if with_auto else []
+            return pystray.Menu(*[
+                pystray.MenuItem(name, put(("set", key, code)),
+                                 checked=(lambda code: lambda _: self.cfg[key] == code)(code), radio=True)
+                for code, name in items + LANGS])
+
+        def choice_menu(key, options):
+            return pystray.Menu(*[
+                pystray.MenuItem(label, put(("set", key, val)),
+                                 checked=(lambda val: lambda _: self.cfg[key] == val)(val), radio=True)
+                for val, label in options])
+
+        engine_items = [
+            pystray.MenuItem(name, put(("engine", eid)),
+                             checked=(lambda eid: lambda _: eid in self.cfg["engines"])(eid))
+            for eid, name, _ in engines.ENGINES]
+
+        return pystray.Menu(
+            pystray.MenuItem(lambda _: f"Show overlay ({self.cfg['hotkey_toggle']})", put("toggle"),
+                             checked=lambda _: self.enabled, default=True),
+            pystray.MenuItem(lambda _: f"Select chat area ({self.cfg['hotkey_region']})", put("region")),
+            pystray.MenuItem(lambda _: f"Type a translated reply ({self.cfg['hotkey_reply']})", put("reply")),
+            pystray.Menu.SEPARATOR,
+            pystray.MenuItem("My language (translate chat into)", lang_menu("target_lang")),
+            pystray.MenuItem("Chat language", lang_menu("source_lang", with_auto=True)),
+            pystray.MenuItem("Send my replies in", lang_menu("reply_lang")),
+            pystray.MenuItem("Screen-reading (OCR) language", choice_menu(
+                "ocr_lang", [("auto", "Auto")] + [(t, t) for t in self.ocr_langs])),
+            pystray.MenuItem("Overlay position", choice_menu(
+                "position", [("below", "Below chat"), ("above", "Above chat"),
+                             ("right", "Right of chat"), ("over", "Cover chat")])),
+            pystray.MenuItem("Translators (tried top to bottom)", pystray.Menu(*engine_items)),
+            pystray.MenuItem(lambda _: f"Last used: {self.engine_used}", None, enabled=False),
+            pystray.Menu.SEPARATOR,
+            pystray.MenuItem("Open settings file", lambda *_: os.startfile(CFG_PATH)),
+            pystray.MenuItem("Reload settings file", put("reload")),
+            pystray.MenuItem("Run self-test", put("selftest")),
+            pystray.MenuItem("Test all translators", put("testengines")),
+            pystray.MenuItem("Open log", lambda *_: os.startfile(LOG_PATH)),
+            pystray.MenuItem("Quit", put("quit")),
+        )
+
+    # ---------- main-thread command pump (tkinter must only be touched here)
+    def pump(self):
+        try:
+            while True:
+                self.handle(self.cmds.get_nowait())
+                if self.quitting:
+                    return
+        except queue.Empty:
+            pass
+        except Exception as e:
+            log.exception("command failed: %s", e)
+        try:
+            while True:
+                lines = self.out.get_nowait()
+                if self.enabled:
+                    self.label.config(text="\n".join(lines) if lines else "…")
+                    self.place_overlay()
+        except queue.Empty:
+            pass
+        self.root.after(50, self.pump)
+
+    def handle(self, cmd):
+        log.info("command: %s", cmd)
+        if cmd == "toggle":
+            self.toggle()
+        elif cmd == "region":
+            self.select_region()
+        elif cmd == "reply":
+            self.open_reply()
+        elif cmd == "selftest":
+            def run():
+                ok, rep = self_test(self.cfg)
+                ctypes.windll.user32.MessageBoxW(None, rep, "Game Translate Overlay self-test", 0x40 if ok else 0x30)
+            threading.Thread(target=run, daemon=True).start()
+        elif cmd == "testengines":
+            self.notify("Testing all translators, this takes up to a minute...")
+            def run():
+                _, rep = test_engines(self.cfg)
+                ctypes.windll.user32.MessageBoxW(None, rep, "Game Translate Overlay - translators", 0x40)
+            threading.Thread(target=run, daemon=True).start()
+        elif cmd == "reload":
+            self.cfg = load_cfg()
+            self.apply_cfg()
+            self.notify("Settings reloaded.")
+        elif cmd == "quit":
+            self.quit()
+        elif isinstance(cmd, tuple) and cmd[0] == "set":
+            _, key, val = cmd
+            self.cfg[key] = val
+            self.apply_cfg()
+        elif isinstance(cmd, tuple) and cmd[0] == "engine":
+            eid, cur = cmd[1], self.cfg["engines"]
+            if eid in cur:
+                if len(cur) == 1:
+                    self.notify("At least one translator must stay enabled.")
+                    return
+                cur.remove(eid)
+            else:  # re-insert keeping the generosity order
+                order = [e[0] for e in engines.ENGINES]
+                cur.append(eid)
+                cur.sort(key=order.index)
+            self.apply_cfg()
+
+    def apply_cfg(self):
+        save_cfg(self.cfg)
+        self.worker.reset()
+        self.overlay.attributes("-alpha", float(self.cfg["opacity"]))
+        self.label.config(font=("Segoe UI", int(self.cfg["font_size"])))
+        self.register_hotkeys()
+        self.place_overlay()
+        self.tray.update_menu()
+
+    def toggle(self):
+        if not self.cfg["region"]:
+            self.select_region(then_enable=True)
+            return
+        self.enabled = not self.enabled
+        if self.enabled:
+            self.worker.last_hash = None
+            self.label.config(text="…")
+            self.place_overlay()
+            self.overlay.deiconify()
+            self.overlay.attributes("-topmost", True)
+        else:
+            self.overlay.withdraw()
+        self.tray.icon = self.icon_image()
+        self.tray.update_menu()
+
+    def place_overlay(self):
+        if not self.cfg["region"]:
+            return
+        x, y, w, h = self.cfg["region"]
+        w = max(w, 220)
+        self.label.config(wraplength=w - 16)
+        self.overlay.update_idletasks()
+        ch = max(self.label.winfo_reqheight(), 30)
+        pos = self.cfg["position"]
+        if pos == "over":
+            geo = (w, max(h, ch), x, y)
+        elif pos == "above":
+            geo = (w, ch, x, y - ch - 4)
+        elif pos == "right":
+            geo = (w, max(h, ch), x + self.cfg["region"][2] + 4, y)
+        else:
+            geo = (w, ch, x, y + h + 4)
+        self.overlay.geometry("%dx%d%+d%+d" % geo)
+
+    # ---------- region selection
+    def select_region(self, then_enable=False):
+        if getattr(self, "sel_win", None):
+            return
+        was_on = self.enabled
+        self.overlay.withdraw()
+        u32 = ctypes.windll.user32
+        game = u32.GetForegroundWindow()
+        vx, vy, vw, vh = (u32.GetSystemMetrics(i) for i in (76, 77, 78, 79))  # whole virtual desktop
+        sel = self.sel_win = tk.Toplevel(self.root)
+        sel.overrideredirect(True)
+        sel.geometry(f"{vw}x{vh}{vx:+d}{vy:+d}")
+        sel.attributes("-topmost", True)
+        sel.attributes("-alpha", 0.3)
+        sel.configure(bg="black", cursor="cross")
+        c = tk.Canvas(sel, bg="black", highlightthickness=0)
+        c.pack(fill="both", expand=True)
+        c.create_text(-vx + u32.GetSystemMetrics(0) // 2, -vy + 60, fill="white", font=("Segoe UI", 20),
+                      text="Drag a box over the game chat   (Esc = cancel)")
+        st = {}
+
+        def finish(region):
+            sel.destroy()
+            self.sel_win = None
+            if region:
+                self.cfg["region"] = region
+                save_cfg(self.cfg)
+                self.worker.reset()
+            if game:
+                focus_window(game)
+            if region and (then_enable or was_on):
+                self.enabled = False
+                self.toggle()
+            elif was_on:
+                self.overlay.deiconify()
+
+        def down(e):
+            st["x"], st["y"] = e.x, e.y
+            st["r"] = c.create_rectangle(e.x, e.y, e.x, e.y, outline="#33aaff", width=3)
+
+        def move(e):
+            if "r" in st:
+                c.coords(st["r"], st["x"], st["y"], e.x, e.y)
+
+        def up(e):
+            if "x" not in st:
+                return
+            x0, y0 = min(st["x"], e.x), min(st["y"], e.y)
+            w, h = abs(e.x - st["x"]), abs(e.y - st["y"])
+            finish([x0 + vx, y0 + vy, w, h] if w > 20 and h > 10 else None)
+
+        c.bind("<ButtonPress-1>", down)
+        c.bind("<B1-Motion>", move)
+        c.bind("<ButtonRelease-1>", up)
+        sel.bind("<Escape>", lambda _: finish(None))
+        sel.update()
+        focus_window(u32.GetParent(sel.winfo_id()))
+        sel.focus_force()
+
+    # ---------- reply box
+    def open_reply(self):
+        if self.reply_win:
+            return
+        u32 = ctypes.windll.user32
+        game = u32.GetForegroundWindow()
+        win = self.reply_win = tk.Toplevel(self.root)
+        win.overrideredirect(True)
+        win.attributes("-topmost", True)
+        win.configure(bg="#33aaff")
+        sw, sh = u32.GetSystemMetrics(0), u32.GetSystemMetrics(1)
+        win.geometry(f"640x70+{(sw - 640) // 2}+{int(sh * 0.7)}")
+        name = dict(LANGS).get(self.cfg["reply_lang"], self.cfg["reply_lang"])
+        tk.Label(win, text=f"Reply in {name}   (Enter = send, Esc = cancel)", bg="#33aaff", fg="white",
+                 font=("Segoe UI", 9, "bold")).pack(anchor="w", padx=6)
+        e = tk.Entry(win, font=("Segoe UI", 14), bg="#111111", fg="white", insertbackground="white",
+                     relief="flat")
+        e.pack(fill="x", padx=3, pady=(0, 3))
+
+        def close():
+            win.destroy()
+            self.reply_win = None
+
+        def send(_=None):
+            text = e.get().strip()
+            close()
+            if text:
+                threading.Thread(target=self.send_reply, args=(text, game), daemon=True).start()
+            elif game:
+                focus_window(game)
+
+        e.bind("<Return>", send)
+        e.bind("<Escape>", lambda _: (close(), game and focus_window(game)))
+        win.update()
+        focus_window(u32.GetParent(win.winfo_id()))
+        e.focus_force()
+
+    def send_reply(self, text, game):
+        src = self.cfg["target_lang"]  # you write in your own language
+        try:
+            out, name = engines.translate_chain([text], src, self.cfg["reply_lang"],
+                                                self.cfg["engines"], log=log.info)
+            msg = out[0] or text
+            log.info("reply via %s: %r -> %r", name, text, msg)
+        except Exception as ex:
+            log.error("reply translation failed: %s", ex)
+            self.notify("Could not translate your reply; nothing was sent.")
+            return
+        if game:
+            focus_window(game)
+        time.sleep(0.15)
+        if self.cfg["reply_chat_key"]:
+            keyboard.press_and_release(self.cfg["reply_chat_key"])
+            time.sleep(0.15)
+        keyboard.write(msg, delay=0.005)
+        if self.cfg["reply_send"]:
+            time.sleep(0.05)
+            keyboard.press_and_release("enter")
+
+    # ---------- lifecycle
+    def quit(self):
+        self.quitting = True
+        try:
+            keyboard.unhook_all()
+        except Exception:
+            pass
+        self.tray.stop()
+        self.root.destroy()
+
+    def run(self):
+        self.root.mainloop()
+
+
+def already_running():
+    ctypes.windll.kernel32.CreateMutexW(None, False, f"Local\\{APP_NAME}_single_instance")
+    return ctypes.windll.kernel32.GetLastError() == 183  # ERROR_ALREADY_EXISTS
+
+
+def main():
+    if "--selftest" in sys.argv:  # used by build checks; exit code 0 = pass
+        ok, _ = self_test(load_cfg())
+        sys.exit(0 if ok else 1)
+    if "--test-engines" in sys.argv:
+        n_ok, _ = test_engines(load_cfg())
+        sys.exit(0 if n_ok else 1)
+    if already_running():
+        ctypes.windll.user32.MessageBoxW(None, "Game Translate Overlay is already running (see the tray).",
+                                         "Game Translate Overlay", 0x40)
+        return
+    try:
+        App().run()
+    except Exception as e:
+        log.exception("fatal: %s", e)
+        ctypes.windll.user32.MessageBoxW(None, f"Game Translate Overlay crashed:\n{e}\n\nLog: {LOG_PATH}",
+                                         "Game Translate Overlay", 0x10)
+
+
+if __name__ == "__main__":
+    main()

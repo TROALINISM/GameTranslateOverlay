@@ -1,0 +1,7 @@
+keyboard==0.13.5
+mss>=10
+pystray>=0.19
+winocr>=0.0.13
+translators>=6.0
+requests>=2.31
+pillow>=10.1
