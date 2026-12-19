@@ -31,6 +31,8 @@ that exists, and what must not be invented. The owner decides how things look.
 - `engines.py`: the translators, the ordered `ENGINES` list, and `translate_chain` (fallback and cooldown)
 - `languages.py`, `language_data.py`: the 249 languages, and the codes each service uses for them
 - `tools/benchmark.py`: scores the translators. It uses up free limits, so run it only when needed
+- `tools/test_release.py`: tests a release zip and a real update from an older version, before and after
+  publishing. Claude Code runs it for every release
 - `panel.py`: the control panel. `branding.py`: colours and the app icon, drawn in code
 - `key_capture.py`: lets the reply box receive typing without taking the focus
 - `updater.py`: finds and installs new GitHub releases. The release zip must keep its name and its
