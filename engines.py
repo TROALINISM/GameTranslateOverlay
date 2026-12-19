@@ -1,5 +1,6 @@
 """
-Free translation engines, ordered from most generous free usage to least.
+Free translation engines, ordered from best to worst by free usage and translation quality
+(see INFO and tools/benchmark.py).
 
 Every engine is a function  f(texts: list[str], src: str, dst: str) -> list[str]
 using ISO-639-1 style codes ("en", "es", "ar", "zh-CN", ...) and src may be "auto".
@@ -12,21 +13,22 @@ import time
 
 import requests
 
+from languages import NotSupported, service_pair
+
 UA = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
                     "(KHTML, like Gecko) Chrome/131.0 Safari/537.36"}
 TIMEOUT = 8
 
 
-def _ts(engine, auto_ok=True, code_map=None):
+def _ts(engine, auto_ok=True):
     """Wrap an engine from the `translators` package (imported lazily: it is slow to import)."""
     def run(texts, src, dst):
         import translators as ts
         if src == "auto" and not auto_ok:
-            raise ValueError(f"{engine} needs a source language (set source_lang)")
-        m = code_map or (lambda c: "zh" if c.lower().startswith("zh") else c)
-        s = src if src == "auto" else m(src)
+            raise NotSupported(f"{engine} needs a source language (set source_lang)")
+        s, d = service_pair(engine, src, dst)
         one = lambda t: str(ts.translate_text(t, translator=engine, from_language=s,
-                                              to_language=m(dst), timeout=TIMEOUT))
+                                              to_language=d, timeout=TIMEOUT))
         if len(texts) == 1:
             return [one(texts[0])]
         try:
@@ -34,8 +36,7 @@ def _ts(engine, auto_ok=True, code_map=None):
         except Exception:
             parts = []
         if len(parts) != len(texts):
-            parts = [str(ts.translate_text(t, translator=engine, from_language=s,
-                                           to_language=m(dst), timeout=TIMEOUT)) for t in texts]
+            parts = [one(t) for t in texts]
         return parts
     return run
 
@@ -43,6 +44,7 @@ def _ts(engine, auto_ok=True, code_map=None):
 # ---------- engines implemented directly ----------
 
 def google(texts, src, dst):
+    src, dst = service_pair("google", src, dst)
     r = requests.get("https://translate.googleapis.com/translate_a/single",
                      params={"client": "gtx", "sl": src, "tl": dst, "dt": "t", "q": "\n".join(texts)},
                      headers=UA, timeout=TIMEOUT)
@@ -63,7 +65,7 @@ _MM = {"en": "en-GB", "ar": "ar-SA", "es": "es-ES", "fr": "fr-FR", "de": "de-DE"
 def mymemory(texts, src, dst):
     """MyMemory: ~5,000 chars/day anonymous. Needs an explicit source language."""
     if src == "auto":
-        raise ValueError("MyMemory needs a source language")
+        raise NotSupported("MyMemory needs a source language")
     out = []
     for t in texts:
         r = requests.get("https://api.mymemory.translated.net/get",
@@ -77,18 +79,15 @@ def mymemory(texts, src, dst):
     return out
 
 
-_ISO3 = {"en": "eng", "es": "spa", "fr": "fra", "de": "deu", "it": "ita", "pt": "por", "ar": "ara",
-         "ru": "rus", "tr": "tur", "pl": "pol", "nl": "nld", "uk": "ukr", "ca": "cat", "ro": "ron"}
-
-
 def apertium(texts, src, dst):
     """Apertium: rule-based, unlimited, but only some language pairs (mostly European)."""
     if src == "auto":
-        raise ValueError("Apertium needs a source language")
+        raise NotSupported("Apertium needs a source language")
+    src, dst = service_pair("apertium", src, dst)
     out = []
     for t in texts:
         r = requests.get("https://apertium.org/apy/translate",
-                         params={"q": t, "langpair": f"{_ISO3.get(src, src)}|{_ISO3.get(dst, dst)}"},
+                         params={"q": t, "langpair": f"{src}|{dst}"},
                          headers=UA, timeout=TIMEOUT)
         r.raise_for_status()
         j = r.json()
@@ -96,19 +95,6 @@ def apertium(texts, src, dst):
             raise ValueError(j.get("responseDetails"))
         out.append(j["responseData"]["translatedText"].replace("*", ""))
     return out
-
-
-_LOC = {"en": "en_US", "es": "es_ES", "fr": "fr_FR", "de": "de_DE", "it": "it_IT", "pt": "pt_PT",
-        "ru": "ru_RU", "ar": "ar_EG", "tr": "tr_TR", "ja": "ja_JP", "ko": "ko_KR", "zh-CN": "zh-Hans_CN",
-        "zh-TW": "zh-Hant_TW", "pl": "pl_PL", "nl": "nl_NL", "uk": "uk_UA", "vi": "vi_VN", "th": "th_TH",
-        "id": "id_ID", "hi": "hi_IN", "sv": "sv_SE", "fa": "fa_IR"}
-
-
-def _locale(code, sep):
-    loc = _LOC.get(code, code)
-    if sep == "-":  # iTranslate style
-        loc = {"ar_EG": "ar-SA", "zh-Hans_CN": "zh-CN", "zh-Hant_TW": "zh-TW"}.get(loc, loc.replace("_", "-"))
-    return loc
 
 
 def _strip_html(fn):
@@ -119,30 +105,65 @@ def _strip_html(fn):
 
 
 # ---------- the ordered list ----------
-# (id, display name, function)  -- most generous free usage first.
+# (id, display name, function), best first. Keep the order in step with INFO.
 ENGINES = [
-    ("google",        "Google Translate",          google),
-    ("bing",          "Bing Translator",           _ts("bing")),
-    ("yandex",        "Yandex Translate",          _ts("yandex")),
-    ("google_alt",    "Google (alt. endpoint)",    _ts("google")),
-    ("alibaba",       "Alibaba Translate",         _ts("alibaba", auto_ok=False)),
-    ("sogou",         "Sogou Translate",           _ts("sogou")),
-    ("youdao",        "Youdao Translate",          _ts("youdao", auto_ok=False)),
-    ("caiyun",        "Caiyun Xiaoyi",             _ts("caiyun")),
-    ("iciba",         "iCIBA (Kingsoft)",          _ts("iciba", auto_ok=False)),
-    ("reverso",       "Reverso",                   _ts("reverso", auto_ok=False)),
-    ("systran",       "SYSTRAN",                   _ts("sysTran", auto_ok=False)),
-    ("languagewire",  "LanguageWire",              _ts("languageWire", auto_ok=False)),
-    ("lara",          "Lara (Translated)",         _ts("lara")),
-    ("xunjie",        "Xunjie",                    _ts("xunjie", auto_ok=False)),
-    ("lingvanex",     "Lingvanex",                 _ts("lingvanex", auto_ok=False, code_map=lambda c: _locale(c, "_"))),
-    ("itranslate",    "iTranslate",                _ts("itranslate", auto_ok=False, code_map=lambda c: _locale(c, "-"))),
-    ("argos",         "Argos (open source)",       _ts("argos")),
-    ("apertium",      "Apertium",                  apertium),
-    ("elia",          "Elia (eu/es/fr/en only)",   _strip_html(_ts("elia", auto_ok=False))),
-    ("translatecom",  "Translate.com",             _ts("translateCom")),
-    ("mymemory",      "MyMemory",                  mymemory),
+    ("google",       "Google Translate",        google),
+    ("bing",         "Bing Translator",         _ts("bing")),
+    ("lingvanex",    "Lingvanex",               _ts("lingvanex", auto_ok=False)),
+    ("google_alt",   "Google (alt. endpoint)",  _ts("google")),
+    ("lara",         "Lara (Translated)",       _ts("lara")),
+    ("systran",      "SYSTRAN",                 _ts("sysTran", auto_ok=False)),
+    ("alibaba",      "Alibaba Translate",       _ts("alibaba", auto_ok=False)),
+    ("reverso",      "Reverso",                 _ts("reverso", auto_ok=False)),
+    ("xunjie",       "Xunjie",                  _ts("xunjie", auto_ok=False)),
+    ("sogou",        "Sogou Translate",         _ts("sogou")),
+    ("youdao",       "Youdao Translate",        _ts("youdao", auto_ok=False)),
+    ("iciba",        "iCIBA (Kingsoft)",        _ts("iciba", auto_ok=False)),
+    ("yandex",       "Yandex Translate",        _ts("yandex")),
+    ("caiyun",       "Caiyun Xiaoyi",           _ts("caiyun")),
+    ("translatecom", "Translate.com",           _ts("translateCom")),
+    ("mymemory",     "MyMemory",                mymemory),
+    ("elia",         "Elia",                    _strip_html(_ts("elia", auto_ok=False))),
+    ("itranslate",   "iTranslate",              _ts("itranslate", auto_ok=False)),
+    ("languagewire", "LanguageWire",            _ts("languageWire", auto_ok=False)),
+    ("argos",        "Argos (open source)",     _ts("argos")),
+    ("apertium",     "Apertium",                apertium),
 ]
+
+
+def _info(tier, usage, quality, tags):
+    return {"tier": tier, "score": round((usage + quality) / 2), "usage": usage, "quality": quality, "tags": tags}
+
+
+# Benchmark of 2026-12-19 (tools/benchmark.py, 42 game-chat lines, 14 language pairs).
+# usage:   % of all 42 rapid requests answered; unsupported languages count as unanswered.
+#          Two are lowered by hand: MyMemory (30, reported cap of 5,000 characters a day) and
+#          Translate.com (40, stopped after 40 requests and still refused some minutes later).
+# quality: similarity to reference translations, 0-100. A few points apart is a tie.
+# score:   average of the two. Near-ties at the top are ordered by number of languages.
+INFO = {
+    "google":       _info("S", 100, 91, ["all-languages", "auto-detect"]),
+    "bing":         _info("S", 100, 91, ["many-languages", "auto-detect"]),
+    "lingvanex":    _info("S", 100, 92, ["many-languages", "fast"]),
+    "google_alt":   _info("S", 100, 92, ["all-languages", "auto-detect", "backup-for-google"]),
+    "lara":         _info("A", 95, 91, ["many-languages", "auto-detect", "fast"]),
+    "systran":      _info("A", 98, 87, ["fast"]),
+    "alibaba":      _info("A", 98, 84, ["many-languages"]),
+    "reverso":      _info("A", 93, 88, ["slow"]),
+    "xunjie":       _info("B", 86, 92, ["best-quality-tie", "rate-limited"]),
+    "sogou":        _info("B", 93, 82, ["auto-detect", "few-languages"]),
+    "youdao":       _info("B", 93, 80, ["many-languages", "no-turkish"]),
+    "iciba":        _info("B", 100, 73, ["many-languages", "loose-wording"]),
+    "yandex":       _info("B", 79, 91, ["auto-detect", "fast", "european-languages"]),
+    "caiyun":       _info("C", 69, 87, ["auto-detect", "few-languages", "rate-limited"]),
+    "translatecom": _info("C", 40, 90, ["auto-detect", "fast", "strict-limit"]),
+    "mymemory":     _info("C", 30, 90, ["daily-cap"]),
+    "elia":         _info("D", 29, 88, ["few-languages"]),
+    "itranslate":   _info("D", 24, 92, ["best-quality-tie", "strict-limit"]),
+    "languagewire": _info("D", 21, 85, ["few-languages"]),
+    "argos":        _info("D", 24, 74, ["auto-detect", "strict-limit"]),
+    "apertium":     _info("D", 14, 67, ["few-pairs", "literal-wording"]),
+}
 ENGINE_BY_ID = {e[0]: e for e in ENGINES}
 
 _cooldown = {}  # id -> time it may be used again
@@ -166,6 +187,8 @@ def translate_chain(texts, src, dst, enabled=None, log=print):
                 raise ValueError("empty result")
             _cooldown.pop(eid, None)
             return out, name
+        except NotSupported as e:
+            errors.append(f"{name}: {e}")
         except Exception as e:
             _cooldown[eid] = time.time() + 120
             errors.append(f"{name}: {type(e).__name__}: {str(e)[:80]}")

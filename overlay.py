@@ -29,9 +29,10 @@ import winocr
 from PIL import Image, ImageDraw, ImageOps
 
 import engines
+from languages import COMMON, LANGS
 
 APP_NAME = "GameTranslateOverlay"
-VERSION = "1.0.0"
+VERSION = "1.1.0"
 
 # ---------------------------------------------------------------- setup
 try:  # make tkinter and screen-capture coordinates agree on scaled displays
@@ -51,13 +52,10 @@ logging.basicConfig(
 log = logging.getLogger(APP_NAME)
 log.setLevel(logging.INFO)  # our messages at INFO, third-party libraries only WARNING+
 
-LANGS = [
-    ("en", "English"), ("ar", "Arabic"), ("es", "Spanish"), ("fr", "French"), ("de", "German"),
-    ("it", "Italian"), ("pt", "Portuguese"), ("ru", "Russian"), ("tr", "Turkish"), ("pl", "Polish"),
-    ("nl", "Dutch"), ("uk", "Ukrainian"), ("ja", "Japanese"), ("ko", "Korean"),
-    ("zh-CN", "Chinese (Simplified)"), ("zh-TW", "Chinese (Traditional)"), ("vi", "Vietnamese"),
-    ("th", "Thai"), ("id", "Indonesian"), ("hi", "Hindi"), ("sv", "Swedish"), ("fa", "Persian"),
-]
+# default translator order shipped in v1.0.0; saved configs still using it get the new ranking
+OLD_ENGINE_ORDER = ["google", "bing", "yandex", "google_alt", "alibaba", "sogou", "youdao", "caiyun", "iciba",
+                    "reverso", "systran", "languagewire", "lara", "xunjie", "lingvanex", "itranslate",
+                    "argos", "apertium", "elia", "translatecom", "mymemory"]
 
 DEFAULT_CFG = {
     "region": None,               # [x, y, w, h] of the game chat, set with the region hotkey
@@ -89,6 +87,8 @@ def load_cfg():
             cfg.update({k: v for k, v in user.items() if k in DEFAULT_CFG})
         except Exception as e:
             log.error("config unreadable, using defaults: %s", e)
+    if cfg["engines"] == [e for e in OLD_ENGINE_ORDER if e in cfg["engines"]]:
+        cfg["engines"] = [e for e in DEFAULT_CFG["engines"] if e in cfg["engines"]]
     # keep only engine ids that exist
     cfg["engines"] = [e for e in cfg["engines"] if e in engines.ENGINE_BY_ID] or DEFAULT_CFG["engines"]
     return cfg
@@ -165,8 +165,9 @@ class Worker(threading.Thread):
             return cfg["ocr_lang"]
         src = cfg["source_lang"]
         if src != "auto":
+            want = {"zh-CN": "zh-hans", "zh-TW": "zh-hant", "no": "nb"}.get(src, src.split("-")[0].lower())
             for tag in avail:
-                if tag.lower().startswith(src.split("-")[0].lower()):
+                if (tag.lower() + "-").startswith(want + "-"):
                     return tag
         for tag in avail:  # English OCR reads most Latin-script languages fine
             if tag.lower().startswith("en"):
@@ -360,11 +361,19 @@ class App:
         put = lambda c: (lambda *_: self.cmds.put(c))
 
         def lang_menu(key, with_auto=False):
-            items = [("auto", "Auto-detect")] if with_auto else []
-            return pystray.Menu(*[
-                pystray.MenuItem(name, put(("set", key, code)),
-                                 checked=(lambda code: lambda _: self.cfg[key] == code)(code), radio=True)
-                for code, name in items + LANGS])
+            def item(code, name):
+                return pystray.MenuItem(name, put(("set", key, code)),
+                                        checked=lambda _: self.cfg[key] == code, radio=True)
+            items = [item("auto", "Auto-detect")] if with_auto else []
+            items += [item(c, n) for c, n in LANGS[:len(COMMON)]]
+            items.append(pystray.Menu.SEPARATOR)
+            rest = LANGS[len(COMMON):]
+            for i in range(0, len(rest), 25):  # alphabetical pages short enough for the screen
+                page = rest[i:i + 25]
+                items.append(pystray.MenuItem(
+                    f"{page[0][1]} – {page[-1][1]}", pystray.Menu(*[item(c, n) for c, n in page]),
+                    checked=lambda _, codes=frozenset(c for c, _ in page): self.cfg[key] in codes))
+            return pystray.Menu(*items)
 
         def choice_menu(key, options):
             return pystray.Menu(*[

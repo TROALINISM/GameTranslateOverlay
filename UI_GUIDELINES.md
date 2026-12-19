@@ -1,0 +1,174 @@
+# UI guidelines: what exists, what it does, what must not be invented
+
+This file defines **function only**. It says nothing about colours, fonts, layout, spacing, icons,
+animation or style: the project owner specifies those separately. If a visual decision is missing,
+ask the owner. If a functional question is not answered here, read the code. Do not guess.
+
+## 1. The three rules
+
+1. **Nothing missing.** Every item in sections 3 to 7 must still exist and work after a redesign.
+2. **Nothing invented.** Do not show a control, label, number, status or page that has no working
+   code behind it. No placeholders, no "coming soon", no sample data. See section 9.
+3. **Nothing changed silently.** Moving or regrouping items is fine. Renaming a config key, changing
+   a default, or changing what an action does is not, unless the owner asks.
+
+If the owner's design includes something that does not exist yet, say so and ask whether to build the
+feature. Never draw it as a dead control.
+
+## 2. What the app is
+
+A Windows tray app with no main window today. The user selects the chat area of a game, the app reads
+it with Windows OCR, translates it, and shows the result in an overlay. The user can also type a reply
+that is translated and typed into the game. It is used **while a game is running**, so nothing may
+take focus, cover the game, or open by itself, except where stated below.
+
+## 3. Surfaces that exist
+
+| Surface | Code | Opens when | Closes when | Takes focus |
+|---|---|---|---|---|
+| Tray icon and menu | `App.menu`, `App.icon_image` | App start | Quit | Menu only |
+| Translation overlay | `App.build_overlay`, `place_overlay` | Toggle on | Toggle off | **Never** |
+| Chat-area picker | `App.select_region` | Hotkey, menu, or toggle with no area set | Drag finished or Esc | Yes |
+| Reply box | `App.open_reply` | Hotkey or menu | Enter or Esc | Yes |
+| Notifications | `App.notify` | See section 7 | Windows handles it | No |
+| Message boxes | `MessageBoxW` calls | Test results, already running, crash | OK | Yes |
+
+There is **no** settings window, main window, or first-run wizard. A settings window may be added if
+the owner's design includes one; it may only expose what is listed in sections 4 and 5.
+
+## 4. Actions (complete list)
+
+All UI triggers an action by putting a command on `App.cmds`. `App.handle` runs it on the main thread.
+
+| Action | Command | Default hotkey | Notes |
+|---|---|---|---|
+| Show / hide overlay | `"toggle"` | Ctrl+Shift+T | Has an on/off state: `App.enabled`. With no area set, it opens the picker first, then turns on. Also the tray icon's default action |
+| Select chat area | `"region"` | Ctrl+Shift+R | |
+| Type a translated reply | `"reply"` | Ctrl+Shift+Y | Ignored if the reply box is already open |
+| Change one setting | `("set", key, value)` | | Applied and saved at once. There is no Save or Cancel |
+| Turn a translator on or off | `("engine", engine_id)` | | Flips the state. The last enabled one cannot be turned off |
+| Run self-test | `"selftest"` | | Takes seconds. Result in a message box |
+| Test all translators | `"testengines"` | | Up to about a minute. Notification first, then a message box |
+| Reload settings file | `"reload"` | | Re-reads `config.json` after a manual edit |
+| Quit | `"quit"` | | |
+| Open settings file | `os.startfile(CFG_PATH)` | | Opens `config.json` in the default editor |
+| Open log | `os.startfile(LOG_PATH)` | | |
+
+Hotkeys can be changed, so always show the value from the config, never a hard-coded one.
+
+## 5. Settings (complete list)
+
+The defaults are in `DEFAULT_CFG` in `overlay.py`. "Menu" means it can be changed in the tray menu
+today. "File" means it works but can only be changed in `config.json`; a new UI may expose it.
+
+| Key | Type and allowed values | Default | Where | Meaning |
+|---|---|---|---|---|
+| `target_lang` | code from `languages.LANGS` | `en` | Menu | The user's language. Chat is translated into it, and replies are written in it |
+| `source_lang` | `auto` or a code from `LANGS` | `auto` | Menu | Language of the game chat |
+| `reply_lang` | code from `LANGS` | `es` | Menu | Language replies are sent in |
+| `ocr_lang` | `auto` or a tag from `App.ocr_langs` | `auto` | Menu | Screen-reading language. Offer **only installed** ones |
+| `position` | `below`, `above`, `right`, `over` | `below` | Menu | Overlay position relative to the chat area. There is no free dragging |
+| `engines` | list of ids from `engines.ENGINES` | all | Menu | Enabled translators. At least one |
+| `region` | `[x, y, w, h]` or `null` | `null` | Picker | Screen pixels. Can be negative on multi-monitor setups. There is only one area |
+| `interval` | seconds; below 0.2 is treated as 0.2 | `0.8` | File | Time between screen reads |
+| `font_size` | whole number above 0 | `13` | File | Overlay text size |
+| `opacity` | 0 to 1 (near 0 is invisible) | `0.85` | File | Whole overlay, text included |
+| `max_lines` | whole number, 1 or more | `12` | File | Most recent chat lines kept |
+| `hotkey_toggle` | `keyboard` library format | `ctrl+shift+t` | File | |
+| `hotkey_region` | same | `ctrl+shift+r` | File | |
+| `hotkey_reply` | same | `ctrl+shift+y` | File | |
+| `reply_chat_key` | key name, or `""` for none | `""` | File | Pressed to open the game's chat before typing |
+| `reply_send` | true / false | `true` | File | Press Enter after typing the reply |
+| `start_visible` | true / false | `false` | File | Show the overlay at launch. Needs an area already set |
+
+Rules for settings:
+- Apply changes through `("set", key, value)`. Do not write `config.json` from UI code.
+- Check values before sending them: numbers as numbers, within the limits above.
+- `target_lang`, `source_lang` and `reply_lang` are three different settings. Never merge them.
+- When recording a new hotkey, the current hotkeys must not fire. That needs new code.
+- A new setting must be added to `DEFAULT_CFG`, or `load_cfg` drops it.
+
+## 6. Data the UI can show
+
+Only these values are real. Read them live; do not copy them into UI code.
+
+| Data | Source |
+|---|---|
+| Overlay on or off | `App.enabled` |
+| Translator used last | `App.engine_used` (`"-"` before the first translation; not updated by replies) |
+| Languages and names | `languages.LANGS`. Common ones come first (`languages.COMMON`), then A to Z |
+| Translators in order | `engines.ENGINES`: `(id, name, function)` |
+| Translator rank, tags and facts | `engines.INFO[id]`: `tier` (S to D), `score`, `usage`, `quality` (0 to 100), `tags`. Fixed benchmark results, not live readings |
+| Whether a translator supports a language | `languages.service_pair`, which raises `NotSupported` |
+| Installed OCR languages | `App.ocr_langs`, read once at start |
+| Version | `VERSION` in `overlay.py` |
+
+Long lists need care:
+- There are **249 languages**. Any language picker needs a way to find one quickly, such as search,
+  and must keep all of them reachable.
+- There are **21 translators**. Show them in `ENGINES` order, because that is the order they are tried.
+  Users can turn them on and off but cannot reorder them in the UI.
+- Language names may be in any length; translated text may be in any script, including right-to-left.
+
+## 7. States and messages that must be handled
+
+**Overlay**
+- Just turned on, or no text found: shows `…`
+- Working: one translated line per chat line, newest last
+- Every translator failed: the original lines, each starting with `⚠`
+- Off: not on screen at all
+
+**Reply box**
+- Shows the language the reply will be sent in
+- Enter sends. Esc cancels. Enter with no text closes it without sending
+- It closes as soon as Enter is pressed, and the translation happens afterwards. There is no preview
+- If translation fails, **nothing is typed into the game** and a notification says so
+
+**Picker**
+- Covers all monitors. Drag to select. Esc cancels and keeps the old area
+- A box of 20 x 10 pixels or smaller counts as cancelled
+- The overlay is hidden while picking and comes back if it was on
+
+**Notifications that exist:** app started (with the hotkeys), settings reloaded, invalid hotkey, last
+translator cannot be turned off, all translators failed (at most once a minute), reply could not be
+translated, translator test started.
+
+**Message boxes that exist:** self-test result, translator test result, already running, crash with
+the log path.
+
+## 8. Behaviour that must not break
+
+- The overlay is click-through, always on top, has no taskbar button, and never takes focus. Any
+  interactive control must live on another surface, because the overlay cannot receive clicks.
+- If the overlay window is rebuilt, call `make_click_through` on it again.
+- After the picker or reply box closes, focus returns to the game window that had it before.
+- Touch tkinter only on the main thread. Use `App.cmds` and `App.out` from everywhere else.
+- Never run translation, OCR or network calls on the main thread; the UI would freeze.
+- Do not simulate the Alt key to change focus. Use `focus_window`.
+- Sizes and positions are real pixels (the app is DPI-aware). Check at 100% and 150% scaling.
+- Closing a settings window, if one is added, must not quit the app. Only Quit does.
+- Only one copy of the app runs at a time.
+- Changing the UI toolkit affects packaging and size. Ask the owner first.
+
+## 9. Things that do not exist: do not add them to the UI
+
+Accounts, sign-in, profiles, API keys, subscriptions, donations, ads, translation history, chat log
+export, search in chat, copy button on the overlay, multiple chat areas, per-game profiles, automatic
+game detection, player names as separate data, message timestamps, detected-language labels,
+confidence scores, usage counters or remaining quota, live translator speed or health, choosing one
+translator per message, reply preview, quick phrases, voice or text-to-speech, dragging or resizing
+the overlay, themes, start with Windows, update checks, and translated versions of the app's own
+interface (it is English only).
+
+## 10. Checklist before finishing a UI change
+
+- [ ] Every action in section 4 can be reached and does what the table says
+- [ ] Every "Menu" setting in section 5 can still be changed without editing the file
+- [ ] Every control shown is connected to a command, setting or value in this file
+- [ ] Nothing from section 9 appears, unless the owner asked for it and it really works
+- [ ] All languages and all translators are reachable
+- [ ] All states and messages in section 7 were checked, including failures
+- [ ] The overlay still lets clicks through and does not take focus
+- [ ] `python overlay.py --selftest` exits with code 0
+- [ ] `build.bat` completes and the built exe opens
+- [ ] This file was updated if a feature was really added or removed

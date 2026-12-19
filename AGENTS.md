@@ -4,10 +4,17 @@ Windows-only Python tray app. It captures a chosen screen area, reads it with Wi
 translates it, and shows the result in a click-through overlay. It can also translate a typed
 reply and type it into the game. User documentation is in `README.md`.
 
+## Who does what
+
+UI and visual work: read `UI_GUIDELINES.md` first. It lists every action, setting, state and message
+that exists, and what must not be invented. The owner decides how things look.
+
 ## Layout
 
 - `overlay.py`: the app (config, tray menu, hotkeys, overlay, region picker, reply box, worker thread, self-tests)
 - `engines.py`: the translators, the ordered `ENGINES` list, and `translate_chain` (fallback and cooldown)
+- `languages.py`, `language_data.py`: the 249 languages, and the codes each service uses for them
+- `tools/benchmark.py`: scores the translators. It uses up free limits, so run it only when needed
 - `build.bat`: PyInstaller build, self-test and zip. Output goes to `dist/`, which is not in git
 - `.github/workflows/release.yml`: builds and publishes a Release when a `v*` tag is pushed
 - User config and log: `%APPDATA%\GameTranslateOverlay\config.json` and `log.txt`
@@ -42,7 +49,9 @@ There is no unit test suite. Quit the running app before building, or its files 
 ## Adding or changing a translator
 
 - An engine is `f(texts, src, dst) -> list[str]`, with one output per input. Raise on failure.
-- Keep `ENGINES` ordered from most to least generous free usage. The order is an estimate.
+- Keep `ENGINES` and `INFO` in the same order: best to worst by benchmark score.
+- Use `service_pair` for language codes and raise `NotSupported` for pairs a service cannot do, so the
+  chain skips it without a cooldown. Add its codes to `language_data.SUPPORTED`.
 - Set `auto_ok=False` if auto-detect is unsupported or gives wrong output (Youdao and iCIBA
   returned Chinese).
 - Check the actual text returned. Some services return an error message as if it were a translation.

@@ -4,6 +4,7 @@ Translates in-game chat live, on top of your game. It also lets you type a reply
 
 - Lives in the **system tray** (bottom-right, near the clock)
 - Reads the chat with the **OCR built into Windows**: nothing to install
+- **249 languages** to read chat in or reply in (see the OCR note under Tips)
 - **21 free translators**, no accounts or API keys. If one is down or rate-limited, it automatically moves to the next.
 
 ## Quick start (for players)
@@ -31,37 +32,52 @@ If your game needs a key to open chat first (for example `Enter` or `T`), set `"
 - **Use Borderless or Windowed mode** in the game. In exclusive fullscreen, no overlay can draw over the game.
 - **Hotkeys don't work in the game?** The game is probably running as administrator. Right-click `GameTranslateOverlay.exe` → *Run as administrator*.
 - **Text is translated badly or not at all:** set **Chat language** in the tray menu instead of *Auto-detect*. Several translators only work when they know the source language, and OCR is more accurate too.
-- **Chat isn't in a Latin alphabet** (Russian, Arabic, Japanese, ...): install that language's OCR pack. Windows Settings → Time & language → Language & region → Add a language. Then choose it in the tray menu under **Screen-reading (OCR) language**.
+- **Chat isn't in a Latin alphabet** (Russian, Arabic, Japanese, ...): install that language's OCR pack. Windows Settings → Time & language → Language & region → Add a language. Restart the app, then choose it in the tray menu under **Screen-reading (OCR) language**. Windows does not offer OCR for every language: without it the app cannot read that chat, but you can still translate *into* that language and reply in it.
 - **Something's wrong?** Tray menu → **Run self-test** or **Test all translators**. Details are in **Open log**.
 - The reply feature simulates keyboard typing. A few anti-cheat systems block that, so it may not work in every game. The overlay itself only reads the screen.
 
-## Translators (tried top to bottom)
+## Translators, best to worst
 
-Ordered from the most generous free usage to the least. You can switch any of them on or off in the tray menu (**Translators**).
+Tried from top to bottom. Services that do not support your language pair are skipped, and those
+marked "no" under Auto-detect are skipped when **Chat language** is *Auto-detect*. You can switch any
+of them on or off in the tray menu (**Translators**).
 
-1. Google Translate
-2. Bing Translator
-3. Yandex Translate
-4. Google (alternate endpoint)
-5. Alibaba Translate *
-6. Sogou Translate
-7. Youdao Translate *
-8. Caiyun Xiaoyi
-9. iCIBA (Kingsoft) *
-10. Reverso *
-11. SYSTRAN *
-12. LanguageWire *
-13. Lara (Translated)
-14. Xunjie *
-15. Lingvanex *
-16. iTranslate *
-17. Argos (open source)
-18. Apertium * (European languages, rule-based)
-19. Elia * (Basque/Spanish/French/English only)
-20. Translate.com
-21. MyMemory * (about 5,000 characters/day)
+| # | Translator | Tier | Score | Usage | Quality | Languages | Auto-detect | Tags |
+|---|---|---|---|---|---|---|---|---|
+| 1 | Google Translate | **S** | 96 | 100 | 91 | 249 | yes | `all-languages` `auto-detect` |
+| 2 | Bing Translator | **S** | 96 | 100 | 91 | 159 | yes | `many-languages` `auto-detect` |
+| 3 | Lingvanex | **S** | 96 | 100 | 92 | 109 | no | `many-languages` `fast` |
+| 4 | Google (alt. endpoint) | **S** | 96 | 100 | 92 | 249 | yes | `all-languages` `auto-detect` `backup-for-google` |
+| 5 | Lara (Translated) | **A** | 93 | 95 | 91 | 159 | yes | `many-languages` `auto-detect` `fast` |
+| 6 | SYSTRAN | **A** | 92 | 98 | 87 | 68 | no | `fast` |
+| 7 | Alibaba Translate | **A** | 91 | 98 | 84 | 172 | no | `many-languages` |
+| 8 | Reverso | **A** | 90 | 93 | 88 | 41 | no | `slow` |
+| 9 | Xunjie | **B** | 89 | 86 | 92 | 64 | no | `best-quality-tie` `rate-limited` |
+| 10 | Sogou Translate | **B** | 88 | 93 | 82 | 20 | yes | `auto-detect` `few-languages` |
+| 11 | Youdao Translate | **B** | 86 | 93 | 80 | 104 | no | `many-languages` `no-turkish` |
+| 12 | iCIBA (Kingsoft) | **B** | 86 | 100 | 73 | 143 | no | `many-languages` `loose-wording` |
+| 13 | Yandex Translate | **B** | 85 | 79 | 91 | 34 | yes | `auto-detect` `fast` `european-languages` |
+| 14 | Caiyun Xiaoyi | **C** | 78 | 69 | 87 | 19 | yes | `auto-detect` `few-languages` `rate-limited` |
+| 15 | Translate.com | **C** | 65 | 40 | 90 | 35 | yes | `auto-detect` `fast` `strict-limit` |
+| 16 | MyMemory | **C** | 60 | 30 | 90 | not published | no | `daily-cap` |
+| 17 | Elia | **D** | 58 | 29 | 88 | 6 | no | `few-languages` |
+| 18 | iTranslate | **D** | 58 | 24 | 92 | 93 | no | `best-quality-tie` `strict-limit` |
+| 19 | LanguageWire | **D** | 53 | 21 | 85 | 8 | no | `few-languages` |
+| 20 | Argos (open source) | **D** | 49 | 24 | 74 | 49 | yes | `auto-detect` `strict-limit` |
+| 21 | Apertium | **D** | 40 | 14 | 67 | 37 | no | `few-pairs` `literal-wording` |
 
-\* Needs a set **Chat language**; it is skipped when the chat language is *Auto-detect*.
+**How this was scored** (2026-12-19, `tools/benchmark.py`): every service got the same 42 short
+game-chat lines, one request each, in 14 language pairs.
+
+- **Usage:** share of the 42 requests it answered. Unsupported languages count as unanswered. MyMemory
+  and Translate.com are lowered by hand: the first has a reported cap of 5,000 characters a day, the
+  second stopped after 40 requests and stayed blocked.
+- **Quality:** similarity to reference translations, 0 to 100. The sample is small, so a gap of a few
+  points is a tie.
+- **Score:** the average of both. Near-ties at the top are ordered by number of languages.
+
+Most of these services publish no limit for free use, so nobody can promise how much they allow. Even
+Google has temporarily blocked heavy use.
 
 These are free public web services used without accounts. They may change or limit usage at any time, which is why the app falls back automatically.
 
@@ -97,7 +113,7 @@ build.bat                      # builds dist\GameTranslateOverlay-windows.zip (r
 
 Command-line checks: `GameTranslateOverlay.exe --selftest` and `--test-engines` (results in the log).
 
-Files: `overlay.py` (app, tray, overlay, OCR, hotkeys), `engines.py` (translators and fallback chain), `build.bat` (packaging).
+Files: `overlay.py` (app, tray, overlay, OCR, hotkeys), `engines.py` (translators, ranking and fallback chain), `languages.py` and `language_data.py` (languages and service codes), `tools/benchmark.py` (scores the translators), `build.bat` (packaging).
 
 ### Publishing an update
 
