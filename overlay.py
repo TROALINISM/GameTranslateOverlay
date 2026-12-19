@@ -38,7 +38,7 @@ from languages import COMMON, LANGS, RTL, rtl_layout
 from provider_icons import provider_icon
 
 APP_NAME = "GameTranslateOverlay"
-VERSION = "1.4.2"
+VERSION = "1.4.3"
 
 # ---------------------------------------------------------------- setup
 try:  # make tkinter and screen-capture coordinates agree on scaled displays

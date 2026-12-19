@@ -1,5 +1,9 @@
 # What's new
 
+## 1.4.3
+
+- The source code is now under the MIT licence. The app includes the licence texts of all its libraries, in `_internal\licenses`. Nothing changes in how the app works.
+
 ## 1.4.2
 
 - Fixed: Arabic, Hebrew, Persian and other right-to-left translations were scrambled around Latin words, numbers and punctuation. They are now in the right order and aligned to the right.
