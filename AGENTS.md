@@ -6,6 +6,21 @@ reply and type it into the game. User documentation is in `README.md`.
 
 ## Who does what
 
+**Only Claude Code merges and builds.** This is the owner's rule. If you are Codex or any other agent:
+
+- Work on your own branch, named `codex/<topic>`, created from the latest `origin/main`. Never commit to,
+  merge into, or push `main`.
+- **Always commit your work before you stop**, then push your branch. Uncommitted work counts as not
+  delivered. Check with `git status`: it must show nothing of yours left over.
+- Do not run `build.bat` or PyInstaller, change anything in `dist/`, change `VERSION`, create tags or
+  publish releases.
+- Run `python test_ui.py` and `python overlay.py --selftest` before handing over.
+- Finish by telling the owner the branch name, the commit hash, what changed, and what was not tested.
+
+Claude Code reviews the branch, runs the checks, fixes or reports problems, merges into `main`, builds,
+and pushes. Only one agent edits this folder at a time. To work at the same time, use a separate
+`git worktree` or clone.
+
 UI and visual work: read `UI_GUIDELINES.md` first. It lists every action, setting, state and message
 that exists, and what must not be invented. The owner decides how things look.
 
@@ -15,6 +30,8 @@ that exists, and what must not be invented. The owner decides how things look.
 - `engines.py`: the translators, the ordered `ENGINES` list, and `translate_chain` (fallback and cooldown)
 - `languages.py`, `language_data.py`: the 249 languages, and the codes each service uses for them
 - `tools/benchmark.py`: scores the translators. It uses up free limits, so run it only when needed
+- `panel.py`: the control panel. `branding.py`: colours and the app icon, drawn in code
+- `test_ui.py`: UI checks. No network, hotkeys, tray or game input
 - `build.bat`: PyInstaller build, self-test and zip. Output goes to `dist/`, which is not in git
 - `.github/workflows/release.yml`: builds and publishes a Release when a `v*` tag is pushed
 - User config and log: `%APPDATA%\GameTranslateOverlay\config.json` and `log.txt`
@@ -26,11 +43,12 @@ pip install -r requirements.txt
 python overlay.py                  # run
 python overlay.py --selftest       # OCR + translation, no screen needed; exit code 0 = pass
 python overlay.py --test-engines   # tries every translator; exit code 0 = at least one works
-build.bat                          # build the exe and zip
+python test_ui.py                  # UI checks
+build.bat                          # Claude Code only: build the exe and zip
 ```
 
-The two test commands print nothing: read `log.txt` for results. They need internet access.
-There is no unit test suite. Quit the running app before building, or its files are locked.
+`--selftest` and `--test-engines` print nothing: read `log.txt` for results. They need internet access.
+Quit the running app before building, or its files are locked.
 
 ## Rules that prevent known bugs
 
@@ -57,7 +75,7 @@ There is no unit test suite. Quit the running app before building, or its files 
 - Check the actual text returned. Some services return an error message as if it were a translation.
 - No API keys or accounts. Update the list and the count in `README.md` and `overlay.py`.
 
-## Releasing
+## Releasing (Claude Code only)
 
 Update `VERSION` in `overlay.py`, commit, push, then push a matching tag such as `v1.0.1`.
 Only tag a release when the user asks. Never commit `dist/`, `build/`, logs or user config.

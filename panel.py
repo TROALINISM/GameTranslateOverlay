@@ -229,13 +229,14 @@ class Panel:
     def close(self):
         if self.animation:
             self.win.after_cancel(self.animation)
+        self.win.after_cancel(self.poll_id)  # or Tk reports an error once the window is gone
         self.app.panel = None
         self.win.destroy()
 
     def poll(self):
         if self.last != self.app.engine_used:
             self.render()
-        self.win.after(400, self.poll)
+        self.poll_id = self.win.after(400, self.poll)
 
     def filter(self, *_):
         self.hover = None

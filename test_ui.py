@@ -70,8 +70,13 @@ class UiTest(unittest.TestCase):
             p.activate(("flip", "reply_send"))
             app.handle(app.cmds.get_nowait())
             self.assertNotEqual(before, app.cfg["reply_send"])
+            errors = []
+            app.root.tk.createcommand("bgerror", lambda *a: errors.append(a))
             p.close()
             self.assertIsNone(app.panel)
+            app.root.after(600, app.root.quit)  # longer than the panel's repeating timer
+            app.root.mainloop()
+            self.assertEqual(errors, [])
 
     def test_overlay(self):
         app = self.app

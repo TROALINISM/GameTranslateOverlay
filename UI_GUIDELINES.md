@@ -173,5 +173,6 @@ interface (it is English only).
 - [ ] All states and messages in section 7 were checked, including failures
 - [ ] The overlay still lets clicks through and does not take focus
 - [ ] `python overlay.py --selftest` exits with code 0
-- [ ] `build.bat` completes and the built exe opens
+- [ ] `python test_ui.py` passes
+- [ ] Work is committed on a `codex/` branch and pushed. Claude Code merges and builds (see `AGENTS.md`)
 - [ ] This file was updated if a feature was really added or removed

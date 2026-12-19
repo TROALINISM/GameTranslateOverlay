@@ -34,7 +34,7 @@ from panel import Panel, CARD, MUTED
 from languages import COMMON, LANGS
 
 APP_NAME = "GameTranslateOverlay"
-VERSION = "1.1.0"
+VERSION = "1.2.0"
 
 # ---------------------------------------------------------------- setup
 try:  # make tkinter and screen-capture coordinates agree on scaled displays
