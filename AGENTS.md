@@ -2,7 +2,8 @@
 
 Windows-only Python tray app. It captures a chosen screen area, reads it with Windows OCR,
 translates it, and shows the result in a click-through overlay. It can also translate a typed
-reply and type it into the game. User documentation is in `README.md`.
+reply and type it into the game. User documentation: `README.md` (front page), `INSTRUCTIONS.md`,
+`TRANSLATORS.md` and `CHANGELOG.md`. Update them when behaviour changes.
 
 ## Who does what
 
@@ -76,7 +77,7 @@ Quit the running app before building, or its files are locked.
 - Set `auto_ok=False` if auto-detect is unsupported or gives wrong output (Youdao and iCIBA
   returned Chinese).
 - Check the actual text returned. Some services return an error message as if it were a translation.
-- No API keys or accounts. Update the list and the count in `README.md` and `overlay.py`.
+- No API keys or accounts. Update the list in `TRANSLATORS.md` and the count in `README.md` and `overlay.py`.
 
 ## Releasing (Claude Code only)
 

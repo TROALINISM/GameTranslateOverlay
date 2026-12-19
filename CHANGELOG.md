@@ -1,0 +1,21 @@
+# What's new
+
+## 1.3.0
+
+- The reply box is ready for typing at once and no longer takes the focus, so the game's chat box stays open.
+- A reply is not typed if its window was closed or changed.
+- Auto-detect switches itself off, with a message, when no enabled translator supports it.
+
+## 1.2.0
+
+- New control panel and new look.
+
+## 1.1.0
+
+- 249 languages instead of 22.
+- Translators are ordered by a benchmark of usage and quality.
+- Fixed: Traditional Chinese came out as Simplified with most translators.
+
+## 1.0.0
+
+- First version: live chat translation, translated replies, 21 free translators with automatic fallback.

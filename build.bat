@@ -11,7 +11,7 @@ python -m PyInstaller --noconfirm --clean --windowed --name GameTranslateOverlay
   overlay.py || exit /b 1
 REM build\ holds an incomplete exe that cannot run; remove it so nobody opens it by mistake.
 rmdir /s /q build
-copy /y README.md dist\GameTranslateOverlay\ >nul
+copy /y INSTRUCTIONS.md dist\GameTranslateOverlay\ >nul || exit /b 1
 if defined SKIP_SELFTEST goto zip
 dist\GameTranslateOverlay\GameTranslateOverlay.exe --selftest
 if errorlevel 1 (echo SELF-TEST FAILED - see %%APPDATA%%\GameTranslateOverlay\log.txt & exit /b 1)
