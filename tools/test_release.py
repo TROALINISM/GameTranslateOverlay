@@ -130,13 +130,13 @@ def read(path):
         return ""
 
 
-def wait(seconds, condition):
+def wait(seconds, condition, every=0.2):
     end = time.time() + seconds
     while time.time() < end:
         value = condition()
         if value:
             return value
-        time.sleep(0.2)
+        time.sleep(every)
     return None
 
 
@@ -151,7 +151,8 @@ def test(work, zip_path):
     if zip_path:
         env["GTO_TEST_SERVER"] = serve(zip_path)
     else:
-        release = updater.check(OLD)
+        # GitHub can name the previous release for a short while after publishing
+        release = wait(120, lambda: (r := updater.check(OLD)) and r["version"] == new and r, 15) or updater.check(OLD)
         expect("GitHub offers this version", bool(release) and release["version"] == new, release)
         zip_path = os.path.join(run, "download.zip")
         with updater.requests.get(release["url"], timeout=60) as r, open(zip_path, "wb") as f:

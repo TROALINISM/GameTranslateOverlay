@@ -13,6 +13,8 @@ reply and type it into the game. User documentation: `README.md` (front page), `
   merge into, or push `main`.
 - **Always commit your work before you stop**, then push your branch. Uncommitted work counts as not
   delivered. Check with `git status`: it must show nothing of yours left over.
+- If you are Codex, end every commit message with a blank line and then
+  `Co-authored-by: Codex <noreply@openai.com>`, so GitHub lists you as a contributor.
 - Do not run `build.bat` or PyInstaller, change anything in `dist/`, change `VERSION`, create tags or
   publish releases.
 - Run `python test_ui.py` and `python overlay.py --selftest` before handing over.
