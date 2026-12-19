@@ -172,6 +172,8 @@ kept. `engines.supports(id, src, dst)` tells whether a translator can do a pair;
 - Touch tkinter only on the main thread. Use `App.cmds` and `App.out` from everywhere else.
 - Never run translation, OCR or network calls on the main thread; the UI would freeze.
 - Do not simulate the Alt key to change focus. Use `focus_window`.
+- Overlay text goes through `App.text` and `place_overlay`, never straight into the label. Right-to-left
+  languages (`languages.RTL`) are wrapped, marked and right-aligned there, or mixed text gets scrambled.
 - Sizes and positions are real pixels (the app is DPI-aware). Check at 100% and 150% scaling.
 - Closing a settings window, if one is added, must not quit the app. Only Quit does.
 - Only one copy of the app runs at a time.

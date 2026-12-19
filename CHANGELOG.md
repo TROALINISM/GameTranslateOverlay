@@ -1,7 +1,8 @@
 # What's new
 
-## 1.4.1
+## 1.4.2
 
+- Fixed: Arabic, Hebrew, Persian and other right-to-left translations were scrambled around Latin words, numbers and punctuation. They are now in the right order and aligned to the right.
 - Fixed: with **Overlay position** set to **Cover chat**, the app read its own translation and showed garbage. In this position the overlay no longer appears in screenshots, recordings or streams.
 
 ## 1.4.0

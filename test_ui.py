@@ -284,7 +284,7 @@ class UiTest(unittest.TestCase):
         app.root.update()
         app.cfg.update(region=[40, 40, 560, 90], position="over", interval=0.2)
         app.enabled, app.quitting, app.out = True, False, queue.Queue()
-        app.label.config(text="\u2026")
+        app.text = "\u2026"
         app.place_overlay()
         app.overlay.wm_deiconify()
         app.overlay.lift()
@@ -300,7 +300,7 @@ class UiTest(unittest.TestCase):
             end = overlay.time.time() + 4
             while overlay.time.time() < end:
                 try:
-                    app.label.config(text="\n".join(app.out.get_nowait()))
+                    app.text = "\n".join(app.out.get_nowait())
                     app.place_overlay()
                 except queue.Empty:
                     pass
@@ -310,6 +310,27 @@ class UiTest(unittest.TestCase):
             worker.join(5)
         self.assertEqual(seen, ["Hello friends, good luck"])
         self.assertTrue(app.overlay.winfo_viewable())
+
+    def test_right_to_left_text(self):
+        app = self.app
+        arabic = ("\u0634\u063a\u0651\u0644 GameTranslateOverlay.exe. \u062a\u0638\u0647\u0631 "
+                  "\u0623\u064a\u0642\u0648\u0646\u062a\u0647 (\u0642\u0631\u0628 \u0627\u0644\u0633\u0627\u0639\u0629).")
+        app.cfg.update(region=[40, 40, 300, 90], target_lang="ar")
+        app.text = arabic + "\nGG"
+        app.place_overlay()
+        *lines, last = app.label["text"].split("\n")
+        self.assertGreater(len(lines), 1)
+        self.assertTrue(all(l[0] == "\u202b" and l[-1] == "\u202c" for l in lines))
+        self.assertEqual(" ".join(l[1:-1] for l in lines), arabic)
+        self.assertEqual(last, "GG")
+        # Tk must not wrap any line again, or the rest of it would lose its direction
+        self.assertEqual(app.label.winfo_reqheight(), tk.Label(
+            app.overlay, text="x\n" * len(lines) + "x", font=app.label["font"], pady=7).winfo_reqheight())
+        self.assertEqual(str(app.label["justify"]), "right")
+        app.cfg["target_lang"] = "en"
+        app.text = "Hello"
+        app.place_overlay()
+        self.assertEqual((app.label["text"], str(app.label["justify"])), ("Hello", "left"))
 
     def test_cover_chat_without_capture_support(self):
         app = self.app

@@ -21,6 +21,7 @@ import sys
 import threading
 import time
 import tkinter as tk
+import tkinter.font as tkfont
 
 import keyboard
 import mss
@@ -33,11 +34,11 @@ import key_capture
 import updater
 from branding import icon, MINT, NAVY, WHITE
 from panel import Panel, CARD, MUTED
-from languages import COMMON, LANGS
+from languages import COMMON, LANGS, RTL, rtl_layout
 from provider_icons import provider_icon
 
 APP_NAME = "GameTranslateOverlay"
-VERSION = "1.4.1"
+VERSION = "1.4.2"
 
 # ---------------------------------------------------------------- setup
 try:  # make tkinter and screen-capture coordinates agree on scaled displays
@@ -396,6 +397,7 @@ class App:
 
     # ---------- ui pieces
     def build_overlay(self):
+        self.text = ""  # as translated; place_overlay lays it out
         self.overlay = tk.Toplevel(self.root)
         self.overlay.overrideredirect(True)
         self.overlay.attributes("-topmost", True)
@@ -511,7 +513,7 @@ class App:
                 lines = self.out.get_nowait()
                 if self.enabled:
                     self.stripe.config(bg="#FEBC2E" if lines and lines[0].startswith("⚠") else MINT)
-                    self.label.config(text="\n".join(lines) if lines else "…")
+                    self.text = "\n".join(lines) if lines else "…"
                     self.place_overlay()
         except queue.Empty:
             pass
@@ -621,7 +623,7 @@ class App:
         if self.enabled:
             self.worker.last_hash = None
             self.stripe.config(bg=MINT)
-            self.label.config(text="…")
+            self.text = "…"
             self.place_overlay()
             self.overlay.deiconify()
             self.overlay.attributes("-topmost", True)
@@ -635,7 +637,11 @@ class App:
             return
         x, y, w, h = self.cfg["region"]
         w = max(w, 220)
-        self.label.config(wraplength=w - 25)
+        text, rtl = self.text, self.cfg["target_lang"] in RTL
+        if rtl:
+            text = rtl_layout(text, tkfont.Font(font=self.label["font"]).measure, w - 25)
+        self.label.config(text=text, wraplength=w - 25, justify="right" if rtl else "left",
+                          anchor="ne" if rtl else "nw")
         self.overlay.update_idletasks()
         ch = max(self.label.winfo_reqheight(), 30)
         pos = self.cfg["position"]

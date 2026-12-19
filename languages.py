@@ -1,4 +1,6 @@
 """Language list shown to the user, and translation of our codes into each service's own codes."""
+import unicodedata
+
 from language_data import NAMES, SUPPORTED
 
 # Shown first in menus; everything else follows alphabetically.
@@ -67,3 +69,28 @@ def service_pair(service, src, dst):
     if isinstance(known, dict) and t not in known[s]:
         raise NotSupported(f"{service} cannot translate {NAMES.get(src, src)} to {NAMES.get(dst, dst)}")
     return s, t
+
+# Written from right to left
+RTL = {"ar", "fa", "fa-AF", "bal", "dv", "he", "ckb", "ms-Arab", "bm-Nkoo", "ps", "pa-Arab", "sd", "ur", "ug", "yi"}
+
+
+def rtl_layout(text, measure, width):
+    """Lays out right-to-left text that may contain Latin words.
+
+    Tk always assumes left-to-right, which swaps the parts of a mixed sentence. A direction mark
+    fixes that, but only for one drawn line, so wrap here and mark every line.
+    """
+    out = []
+    for paragraph in text.split("\n"):
+        if not any(unicodedata.bidirectional(c) in ("R", "AL") for c in paragraph):
+            out.append(paragraph)  # nothing right-to-left in it, such as "GG"
+            continue
+        line = ""
+        for word in paragraph.split():
+            longer = f"{line} {word}" if line else word
+            if line and measure(longer) > width:
+                out.append(f"\u202b{line}\u202c")
+                longer = word
+            line = longer
+        out.append(f"\u202b{line}\u202c")
+    return "\n".join(out)
