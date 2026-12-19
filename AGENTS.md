@@ -33,6 +33,8 @@ that exists, and what must not be invented. The owner decides how things look.
 - `tools/benchmark.py`: scores the translators. It uses up free limits, so run it only when needed
 - `panel.py`: the control panel. `branding.py`: colours and the app icon, drawn in code
 - `key_capture.py`: lets the reply box receive typing without taking the focus
+- `updater.py`: finds and installs new GitHub releases. The release zip must keep its name and its
+  `GameTranslateOverlay` folder, or installed copies can no longer update. Tests: `python test_updater.py`
 - `provider_icons.py`, `assets/providers/`: translator icons, one `<id>.png` each (origins in `SOURCES.md`).
   Claude Code adds or replaces the files. Never download them at run time
 - `test_ui.py`: UI checks. No network, hotkeys, tray or game input

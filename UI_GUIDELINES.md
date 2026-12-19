@@ -8,7 +8,7 @@ ask the owner. If a functional question is not answered here, read the code. Do 
 
 1. **Nothing missing.** Every item in sections 3 to 7 must still exist and work after a redesign.
 2. **Nothing invented.** Do not show a control, label, number, status or page that has no working
-   code behind it. No placeholders, no "coming soon", no sample data. See section 9.
+   code behind it. No placeholders, no "coming soon", no sample data. See section 10.
 3. **Nothing changed silently.** Moving or regrouping items is fine. Renaming a config key, changing
    a default, or changing what an action does is not, unless the owner asks.
 
@@ -53,6 +53,7 @@ All UI triggers an action by putting a command on `App.cmds`. `App.handle` runs 
 | Run self-test | `"selftest"` | | Takes seconds. Result in a message box |
 | Test all translators | `"testengines"` | | Up to about a minute. Notification first, then a message box |
 | Reload settings file | `"reload"` | | Re-reads `config.json` after a manual edit |
+| Check for updates | `"update"` | | Always available, also when the automatic check is off. Asks GitHub, then shows a message box: newest version, or a question whether to install. Label it "Update to version X" while `App.update_info` is set |
 | Quit | `"quit"` | | |
 | Open settings file | `"config"` | | Opens `config.json` in the default editor |
 | Open log | `"log"` | | |
@@ -83,6 +84,7 @@ today. "File" means it works but can only be changed in `config.json`; a new UI 
 | `reply_chat_key` | key name, or `""` for none | `""` | File | Pressed to open the game's chat before typing |
 | `reply_send` | true / false | `true` | Panel | Press Enter after typing the reply |
 | `start_visible` | true / false | `false` | Panel | Show the overlay at launch. Needs an area already set |
+| `check_updates` | true / false | `true` | Menu | Automatic check at start and once a day. It only notifies, it never installs. Switching it on checks at once |
 
 Rules for settings:
 - Apply changes through `("set", key, value)`. Do not write `config.json` from UI code.
@@ -100,9 +102,10 @@ Only these values are real. Read them live; do not copy them into UI code.
 | Overlay on or off | `App.enabled` |
 | Translator used last | `App.engine_used` (`"-"` before the first translation; not updated by replies) |
 | Languages and names | `languages.LANGS`. Common ones come first (`languages.COMMON`), then A to Z |
+| Newer version | `App.update_info`: `None`, or a dict whose `version` is the new one, such as `"1.5.0"` |
 | Translators in order | `engines.ENGINES`: `(id, name, function)` |
 | Translator rank, tags and facts | `engines.INFO[id]`: `tier` (S to D), `score`, `usage`, `quality` (0 to 100), `tags`. Fixed benchmark results, not live readings |
-| Translator icon | `provider_icons.provider_icon(id, size)`: square RGBA image with transparency, or `None` (a fallback is required). Some are dark or black, such as MyMemory, Argos and SYSTRAN, so check them on the real background. Do not recolour or redraw a logo. Both Google entries share one |
+| Translator icon | `provider_icons.provider_icon(id, size)`, or `None`. See section 9 |
 | Whether a translator supports a language | `languages.service_pair`, which raises `NotSupported` |
 | Installed OCR languages | `App.ocr_langs`, read once at start |
 | Version | `VERSION` in `overlay.py` |
@@ -135,9 +138,9 @@ Long lists need care:
 
 **Notifications that exist:** app started (with the hotkeys), settings reloaded, invalid hotkey, last
 translator cannot be turned off, all translators failed (at most once a minute), reply could not be
-translated, reply target window closed or changed, translator test started.
+translated, reply target window closed or changed, translator test started, new version available, update downloading, updated, update failed.
 
-**Message boxes that exist:** Auto-detect switched off (below), self-test result, translator test result, already running, crash with
+**Message boxes that exist:** update check results and questions, Auto-detect switched off (below), self-test result, translator test result, already running, crash with
 the log path.
 
 **Auto-detect check** (`App.check_auto`): if `source_lang` is `auto` and no enabled translator can
@@ -145,6 +148,14 @@ auto-detect into `target_lang`, a message explains it and `source_lang` becomes 
 English or Spanish if that is the user's own language). It runs at start, on reload and after every
 setting or translator change, so the UI must redraw from `App.cfg` instead of assuming its change was
 kept. `engines.supports(id, src, dst)` tells whether a translator can do a pair; `src` may be `auto`.
+
+**Updates** (`updater.py`, `App.run_update`, `App.watch_updates`)
+- Two separate controls are needed: the `"update"` action and the `check_updates` switch. Both are in the
+  tray menu today. The control panel does not have them yet and should.
+- All questions and results are message boxes made by the app. The UI only sends the command. Do not
+  build a second confirmation, and do not call `updater.py` from UI code.
+- There is no progress value. After the user agrees, the app downloads, closes and starts again by itself.
+- `"updatefound"` and `"refresh"` are internal commands. The UI must not send them, but it is redrawn after them.
 
 ## 8. Behaviour that must not break
 
@@ -166,22 +177,62 @@ kept. `engines.supports(id, src, dst)` tells whether a translator can do a pair;
 - Only one copy of the app runs at a time.
 - Changing the UI toolkit affects packaging and size. Ask the owner first.
 
-## 9. Things that do not exist: do not add them to the UI
+## 9. Translator icons: where they are and how to use them
+
+The files are already in the project. **Do not download, redraw, recolour or rename them.**
+
+| What | Where |
+|---|---|
+| Image files | `assets/providers/<id>.png`, such as `assets/providers/bing.png` |
+| Where each came from | `assets/providers/SOURCES.md` |
+| Function to load them | `provider_icon(engine_id, size)` in `provider_icons.py` |
+
+`<id>` is the first value of each entry in `engines.ENGINES`: google, bing, lingvanex, google_alt, lara,
+systran, alibaba, reverso, xunjie, sogou, youdao, iciba, yandex, caiyun, translatecom, mymemory, elia,
+itranslate, languagewire, argos, apertium. `google_alt` has no file of its own; the function returns
+Google's icon for it.
+
+Always go through the function. It finds the files both from source and in the built app, where the
+folder is different:
+
+```python
+from provider_icons import provider_icon
+
+mark = provider_icon(eid, a.p(22))      # a is the panel's Artwork; a.p() turns logical into real pixels
+if mark:
+    a.image.paste(mark, position, mark)  # third argument keeps the transparency
+else:
+    ...                                  # fallback, for example the first letter of the name
+```
+
+- The icon replaces the list symbol in each row of the Translators page. `rows()` in `panel.py` yields
+  that symbol (`"\ue8fd"`) and `Artwork.row()` draws it, so the engine id has to reach `row()`.
+- Images are square with a transparent background, and cached. Call `.copy()` before changing one.
+- The files are 32 to 128 px wide. Larger than about 32 logical pixels looks blurred.
+- **Dark logos:** MyMemory is black, Argos is partly black and SYSTRAN is dark grey, so they vanish on a
+  dark card. They need a light area behind them. Bing, Reverso, Caiyun and Apertium already have a
+  white square background.
+- A switched-off translator must still be recognisable.
+- `python test_ui.py` checks that every translator has an icon.
+- `assets/control-panel.png` is the screenshot on the project's front page. Replace it when the icons are in.
+
+## 10. Things that do not exist: do not add them to the UI
 
 Accounts, sign-in, profiles, API keys, subscriptions, donations, ads, translation history, chat log
 export, search in chat, copy button on the overlay, multiple chat areas, per-game profiles, automatic
 game detection, player names as separate data, message timestamps, detected-language labels,
 confidence scores, usage counters or remaining quota, live translator speed or health, choosing one
 translator per message, reply preview, quick phrases, voice or text-to-speech, dragging or resizing
-the overlay, themes, start with Windows, update checks, and translated versions of the app's own
+the overlay, themes, start with Windows, download progress, release notes inside the app, installing
+updates without asking, skipping a version, beta versions, and translated versions of the app's own
 interface (it is English only).
 
-## 10. Checklist before finishing a UI change
+## 11. Checklist before finishing a UI change
 
 - [ ] Every action in section 4 can be reached and does what the table says
 - [ ] Every "Menu" setting in section 5 can still be changed without editing the file
 - [ ] Every control shown is connected to a command, setting or value in this file
-- [ ] Nothing from section 9 appears, unless the owner asked for it and it really works
+- [ ] Nothing from section 10 appears, unless the owner asked for it and it really works
 - [ ] All languages and all translators are reachable
 - [ ] All states and messages in section 7 were checked, including failures
 - [ ] The overlay still lets clicks through and does not take focus

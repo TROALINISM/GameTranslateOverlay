@@ -30,13 +30,14 @@ from PIL import Image, ImageDraw, ImageOps
 
 import engines
 import key_capture
+import updater
 from branding import icon, MINT, NAVY, WHITE
 from panel import Panel, CARD, MUTED
 from languages import COMMON, LANGS
 from provider_icons import provider_icon
 
 APP_NAME = "GameTranslateOverlay"
-VERSION = "1.3.0"
+VERSION = "1.4.0"
 
 # ---------------------------------------------------------------- setup
 try:  # make tkinter and screen-capture coordinates agree on scaled displays
@@ -48,6 +49,7 @@ DATA_DIR = os.path.join(os.environ.get("APPDATA", os.path.expanduser("~")), APP_
 os.makedirs(DATA_DIR, exist_ok=True)
 CFG_PATH = os.path.join(DATA_DIR, "config.json")
 LOG_PATH = os.path.join(DATA_DIR, "log.txt")
+UPDATE_DIR = os.path.join(DATA_DIR, "update")
 
 logging.basicConfig(
     filename=LOG_PATH, filemode="w", level=logging.WARNING, encoding="utf-8",
@@ -79,6 +81,7 @@ DEFAULT_CFG = {
     "reply_chat_key": "",         # key that opens the game's chat box first, e.g. "enter" or "t"; "" = none
     "reply_send": True,           # press Enter after typing the reply
     "start_visible": False,       # show the overlay right away when the app starts
+    "check_updates": True,        # look for a new version on GitHub at start and once a day
 }
 
 
@@ -297,7 +300,7 @@ def test_engines(cfg):
 
 # ---------------------------------------------------------------- app
 class App:
-    def __init__(self):
+    def __init__(self, hello=None):
         self.cfg = load_cfg()
         self.check_auto()
         save_cfg(self.cfg)
@@ -307,6 +310,9 @@ class App:
         self.engine_used = "-"
         self.reply_win = None
         self.panel = None
+        self.update_info = None          # a newer release, see updater.check
+        self.update_busy = threading.Lock()
+        self.update_wake = threading.Event()
         self.out = queue.Queue()
         self.cmds = queue.Queue()
 
@@ -323,10 +329,63 @@ class App:
         self.root.after(50, self.pump)
         if self.cfg["start_visible"] and self.cfg["region"]:
             self.root.after(500, lambda: self.cmds.put("toggle"))
+        threading.Thread(target=self.watch_updates, daemon=True).start()
         self.root.after(1500, lambda: self.notify(
-            f"Running in the tray. {self.cfg['hotkey_region'].upper()} = select chat, "
+            hello or f"Running in the tray. {self.cfg['hotkey_region'].upper()} = select chat, "
             f"{self.cfg['hotkey_toggle'].upper()} = show/hide, {self.cfg['hotkey_reply'].upper()} = reply."))
         log.info("started v%s, OCR languages: %s", VERSION, self.ocr_langs)
+
+    # ---------- updates
+    def watch_updates(self):
+        """Automatic check: only ever tells the user, never installs."""
+        updater.clean_up(UPDATE_DIR)
+        told = None
+        while not self.quitting:
+            if self.cfg["check_updates"]:
+                try:
+                    self.update_info = updater.check(VERSION)
+                    if self.update_info and self.update_info["version"] != told:
+                        told = self.update_info["version"]
+                        self.cmds.put("updatefound")
+                except Exception as e:
+                    log.warning("automatic update check failed: %s", e)
+            self.update_wake.wait(24 * 3600)
+            self.update_wake.clear()
+
+    def ask(self, text, flags):
+        """Message box in front of everything. Never call this on the main thread."""
+        return ctypes.windll.user32.MessageBoxW(None, text, "Game Translate Overlay", flags | 0x10000 | 0x40000)
+
+    def run_update(self):
+        """Manual check. Installs only after the user says yes."""
+        if not self.update_busy.acquire(blocking=False):
+            return
+        try:
+            release = self.update_info = updater.check(VERSION)
+            self.cmds.put("refresh")
+            if not release:
+                self.ask(f"You have the newest version ({VERSION}).", 0x40)
+                return
+            new = release["version"]
+            if not updater.can_install(release):
+                if self.ask(f"Version {new} is available. You have {VERSION}.\n\n"
+                            "Open the download page?", 0x24) == 6:
+                    os.startfile(updater.PAGE)
+                return
+            if self.ask(f"Version {new} is available. You have {VERSION}.\n\n"
+                        "Download and install it now? The app will restart. Your settings are kept.", 0x24) != 6:
+                return
+            self.notify(f"Downloading version {new}...")
+            updater.start_install(updater.download(release, UPDATE_DIR))
+            self.cmds.put("quit")
+        except updater.UpdateError as e:
+            log.error("update: %s", e)
+            self.ask(str(e), 0x30)
+        except Exception as e:
+            log.exception("update failed: %s", e)
+            self.ask("Could not check for or download the update. Check your internet connection and try again.", 0x30)
+        finally:
+            self.update_busy.release()
 
     # ---------- ui pieces
     def build_overlay(self):
@@ -420,6 +479,12 @@ class App:
             pystray.MenuItem("Run self-test", put("selftest")),
             pystray.MenuItem("Test all translators", put("testengines")),
             pystray.MenuItem("Open log", put("log")),
+            pystray.Menu.SEPARATOR,
+            pystray.MenuItem(lambda _: f"Update to version {self.update_info['version']}…" if self.update_info
+                             else "Check for updates…", put("update")),
+            pystray.MenuItem("Check for updates automatically",
+                             lambda *_: self.cmds.put(("set", "check_updates", not self.cfg["check_updates"])),
+                             checked=lambda _: self.cfg["check_updates"]),
             pystray.MenuItem("Quit", put("quit")),
         )
 
@@ -455,6 +520,13 @@ class App:
                 self.panel = Panel(self, VERSION)
         elif cmd in ("config", "log"):
             os.startfile(CFG_PATH if cmd == "config" else LOG_PATH)
+        elif cmd == "update":
+            threading.Thread(target=self.run_update, daemon=True).start()
+        elif cmd in ("updatefound", "refresh"):
+            self.tray.update_menu()
+            if cmd == "updatefound":
+                self.notify(f"Version {self.update_info['version']} is available. "
+                            "Right-click the tray icon to update.")
         elif cmd == "toggle":
             self.toggle()
         elif cmd == "region":
@@ -482,6 +554,8 @@ class App:
             _, key, val = cmd
             self.cfg[key] = val
             self.apply_cfg()
+            if key == "check_updates" and val:
+                self.update_wake.set()  # check right away
         elif isinstance(cmd, tuple) and cmd[0] == "engine":
             eid, cur = cmd[1], self.cfg["engines"]
             if eid in cur:
@@ -770,12 +844,25 @@ def main():
     if "--test-engines" in sys.argv:
         n_ok, _ = test_engines(load_cfg())
         sys.exit(0 if n_ok else 1)
+    if "--finish-update" in sys.argv:  # started by the previous version, see updater.py
+        target, pid = sys.argv[sys.argv.index("--finish-update") + 1:][:2]
+        try:
+            updater.finish_install(target, int(pid), log)
+        except updater.UpdateError as e:
+            log.error("update: %s", e)
+            ctypes.windll.user32.MessageBoxW(None, str(e), "Game Translate Overlay", 0x30)
+        return
     if already_running():
         ctypes.windll.user32.MessageBoxW(None, "Game Translate Overlay is already running (see the tray).",
                                          "Game Translate Overlay", 0x40)
         return
     try:
-        App().run()
+        hello = None
+        if "--updated" in sys.argv:
+            hello = f"Updated to version {VERSION}."
+        elif "--update-failed" in sys.argv:
+            hello = f"The update could not be installed. You still have version {VERSION}."
+        App(hello).run()
     except Exception as e:
         log.exception("fatal: %s", e)
         ctypes.windll.user32.MessageBoxW(None, f"Game Translate Overlay crashed:\n{e}\n\nLog: {LOG_PATH}",

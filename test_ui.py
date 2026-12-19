@@ -29,6 +29,9 @@ class UiTest(unittest.TestCase):
         app.enabled = False
         app.panel = app.reply_win = None
         app.engine_used = "-"
+        app.update_info = None
+        app.update_busy = overlay.threading.Lock()
+        app.update_wake = overlay.threading.Event()
         app.ocr_langs = ["en-US", "ar-SA"]
         app.cmds = queue.Queue()
         app.tray = Mock()
@@ -219,6 +222,36 @@ class UiTest(unittest.TestCase):
             self.assertFalse(k.active)
             self.assertFalse(k.handle(0x41, 0, True))  # typing works normally again
             self.assertTrue(k.handle(0x0D, 0, False))  # the release of Enter stays hidden
+
+    def test_updates(self):
+        app, up = self.app, overlay.updater
+        release = {"version": "9.0.0", "url": up.DOWNLOADS + "x", "sha256": "0"}
+        with patch.object(up, "check") as check, patch.object(up, "can_install", return_value=True), \
+                patch.object(up, "download") as download, patch.object(up, "start_install") as install:
+            app.ask = Mock(return_value=7)        # No
+            check.return_value = None
+            app.run_update()
+            self.assertIn("newest", app.ask.call_args[0][0])
+            check.return_value = release
+            app.run_update()
+            download.assert_not_called()
+            download.side_effect = up.UpdateError("damaged")
+            app.ask = Mock(return_value=6)        # Yes
+            app.run_update()
+            self.assertEqual(app.ask.call_args[0][0], "damaged")
+            install.assert_not_called()
+            download.side_effect = None
+            while not app.cmds.empty():
+                app.cmds.get()
+            app.run_update()
+            install.assert_called_once()
+            self.assertEqual([app.cmds.get_nowait(), app.cmds.get_nowait()], ["refresh", "quit"])
+        app.handle("updatefound")
+        self.assertIn("9.0.0", app.notify.call_args[0][0])
+        app.handle(("set", "check_updates", False))
+        self.assertFalse(app.update_wake.is_set())
+        app.handle(("set", "check_updates", True))
+        self.assertTrue(app.update_wake.is_set())
 
     def test_provider_icons(self):
         from provider_icons import provider_icon

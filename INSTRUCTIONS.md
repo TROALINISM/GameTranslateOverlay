@@ -85,7 +85,7 @@ See [the full list, scores and limits](TRANSLATORS.md).
 
 ## All settings
 
-Most settings are in the control panel. Hotkeys and `reply_chat_key` can only be changed in the settings file: **Tools → Open settings file**, edit, save, then **Reload settings file**. The file is `%APPDATA%\GameTranslateOverlay\config.json`.
+Most settings are in the control panel. The automatic update check is in the tray menu. Hotkeys and `reply_chat_key` can only be changed in the settings file: **Tools → Open settings file**, edit, save, then **Reload settings file**. The file is `%APPDATA%\GameTranslateOverlay\config.json`.
 
 | Setting | Default | Meaning |
 |---|---|---|
@@ -102,15 +102,19 @@ Most settings are in the control panel. Hotkeys and `reply_chat_key` can only be
 | `reply_chat_key` | `""` | Key pressed to open the game's chat before typing |
 | `reply_send` | `true` | Press Enter after typing the reply |
 | `start_visible` | `false` | Show the overlay as soon as the app starts |
+| `check_updates` | `true` | Look for a new version at start and once a day |
 
 ## Privacy
 
 - The app takes pictures only of the area you selected, and only while the overlay is on. Windows reads them on your PC. They are not saved or uploaded.
 - The recognised text, and the replies you type, are sent to the translation services you have switched on. Each service has its own privacy rules, and several are based outside your country. Do not use the app on private conversations.
 - While the reply box is open, the app catches your key presses so they go into the box. It stops when the box closes.
+- The update check asks GitHub for the newest version. GitHub sees your IP address, as with any website. You can switch off the automatic check.
 - The app has no account, ads or tracking. Settings and one log file stay in `%APPDATA%\GameTranslateOverlay`. The log is cleared each time the app starts. It can contain translated chat and your replies.
 
 ## Update or remove
 
-- **Update:** quit the app from the tray, extract the new zip to a new folder, and run it. Your settings are kept. The app does not check for updates.
+- **Update (1.4.0 and newer):** right-click the tray icon → **Check for updates…** and confirm. The app downloads the new version from its GitHub page, checks the file, installs it and restarts. Your settings are kept.
+- **Automatic check:** at start and once a day the app looks for a new version and notifies you. It never installs without asking. Switch it off with **Check for updates automatically** in the tray menu.
+- **Update by hand, or from 1.3.0 and older:** quit the app from the tray, extract the new zip to a new folder, and run it.
 - **Remove:** quit the app, then delete its folder and `%APPDATA%\GameTranslateOverlay`.

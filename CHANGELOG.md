@@ -1,5 +1,10 @@
 # What's new
 
+## 1.4.0
+
+- Check for updates from the tray menu, and install them with one click.
+- Automatic check at start and once a day. It only notifies you, and can be switched off.
+
 ## 1.3.0
 
 - The reply box is ready for typing at once and no longer takes the focus, so the game's chat box stays open.
