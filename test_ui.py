@@ -253,11 +253,38 @@ class UiTest(unittest.TestCase):
         app.handle(("set", "check_updates", True))
         self.assertTrue(app.update_wake.is_set())
 
+    def test_panel_updates(self):
+        app = self.app
+        app.handle("panel")
+        p = app.panel
+        p.activate(("page", 3))
+        manual, automatic = list(panel.rows(app, 3))[:2]
+        self.assertEqual(manual[0], "Check for updates")
+        self.assertIn(automatic[2], dict(p.art.hits).values())
+        p.activate(automatic[2])
+        self.assertEqual(app.cmds.get_nowait(), ("set", "check_updates", False))
+        app.handle(("set", "check_updates", False))
+        self.assertIn(manual[2], dict(p.art.hits).values())
+        p.activate(manual[2])
+        self.assertEqual(app.cmds.get_nowait(), "update")
+        app.update_info = {"version": "9.0.0"}
+        app.handle("updatefound")
+        self.assertEqual(next(panel.rows(app, 3))[0], "Update to version 9.0.0")
+        p.close()
+
     def test_provider_icons(self):
         from provider_icons import provider_icon
         for eid, _, _ in panel.engines.ENGINES:
             self.assertEqual(provider_icon(eid, 40).size, (40, 40), eid)
         self.assertIsNone(provider_icon("missing"))
+        art = panel.Artwork(2, 578, None)
+        with patch.object(panel, "provider_icon", wraps=provider_icon) as load:
+            for row in panel.rows(self.app, 2):
+                art.row(240, *row)
+                load.assert_called_with(row[2][1], art.p(22))
+        with patch.object(panel, "provider_icon", return_value=None):
+            art.row(240, "Missing", "", ("engine", "missing"), None, False)
+            self.assertIn(("engine", "missing"), dict(art.hits).values())
 
     def test_failures(self):
         app = self.app

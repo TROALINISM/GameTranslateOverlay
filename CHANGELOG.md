@@ -2,7 +2,8 @@
 
 ## 1.4.0
 
-- Check for updates from the tray menu, and install them with one click.
+- The app icon combines GTO with the OCR sight. Translator rows show service logos.
+- Check for updates from the control panel or tray menu, and install them with one click.
 - Automatic check at start and once a day. It only notifies you, and can be switched off.
 
 ## 1.3.0

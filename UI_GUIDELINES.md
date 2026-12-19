@@ -151,7 +151,7 @@ kept. `engines.supports(id, src, dst)` tells whether a translator can do a pair;
 
 **Updates** (`updater.py`, `App.run_update`, `App.watch_updates`)
 - Two separate controls are needed: the `"update"` action and the `check_updates` switch. Both are in the
-  tray menu today. The control panel does not have them yet and should.
+  tray menu and the control panel’s Tools page.
 - All questions and results are message boxes made by the app. The UI only sends the command. Do not
   build a second confirmation, and do not call `updater.py` from UI code.
 - There is no progress value. After the user agrees, the app downloads, closes and starts again by itself.
@@ -205,8 +205,8 @@ else:
     ...                                  # fallback, for example the first letter of the name
 ```
 
-- The icon replaces the list symbol in each row of the Translators page. `rows()` in `panel.py` yields
-  that symbol (`"\ue8fd"`) and `Artwork.row()` draws it, so the engine id has to reach `row()`.
+- On the Translators page, `Artwork.row()` reads the engine id from the `("engine", eid)` action
+  and draws the icon on a white tile. A missing file falls back to the first letter of the name.
 - Images are square with a transparent background, and cached. Call `.copy()` before changing one.
 - The files are 32 to 128 px wide. Larger than about 32 logical pixels looks blurred.
 - **Dark logos:** MyMemory is black, Argos is partly black and SYSTRAN is dark grey, so they vanish on a

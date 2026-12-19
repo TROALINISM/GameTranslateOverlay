@@ -50,12 +50,12 @@ Windows does not offer OCR for every language. Without it the app cannot read th
 
 ## Control panel
 
-Right-click the OCR tray icon and choose **Control panel**. Click the power button to show or hide the overlay. Drag the header to move the panel. Closing it leaves the app running.
+Right-click the GTO/OCR tray icon and choose **Control panel**. Click the power button to show or hide the overlay. Drag the header to move the panel. Closing it leaves the app running.
 
 - **Languages** lets you search by language name or code. Choose the game's chat language, your reading language, the language for outgoing replies and an installed OCR language separately.
 - **Overlay** controls placement, chat area, text size, opacity, line count, read interval, visibility at launch and automatic reply sending. Scroll for more options. Opacity affects text too.
 - **Translators** lists services in fallback order. Scores come from a fixed benchmark. At least one service must stay enabled.
-- **Tools** opens the settings file or log, reloads manual edits and runs tests.
+- **Tools** lets you check for updates and switch automatic checks on or off. It also opens the settings file or log, reloads manual edits and runs tests.
 
 Changes apply immediately. Scroll with the wheel or arrow keys. Press Esc to leave a list or close the panel. The in-game overlay stays click-through.
 
@@ -85,7 +85,7 @@ See [the full list, scores and limits](TRANSLATORS.md).
 
 ## All settings
 
-Most settings are in the control panel. The automatic update check is in the tray menu. Hotkeys and `reply_chat_key` can only be changed in the settings file: **Tools → Open settings file**, edit, save, then **Reload settings file**. The file is `%APPDATA%\GameTranslateOverlay\config.json`.
+Most settings are in the control panel. Update controls are in **Tools** and the tray menu. Hotkeys and `reply_chat_key` can only be changed in the settings file: **Tools → Open settings file**, edit, save, then **Reload settings file**. The file is `%APPDATA%\GameTranslateOverlay\config.json`.
 
 | Setting | Default | Meaning |
 |---|---|---|
@@ -114,7 +114,7 @@ Most settings are in the control panel. The automatic update check is in the tra
 
 ## Update or remove
 
-- **Update (1.4.0 and newer):** right-click the tray icon → **Check for updates…** and confirm. The app downloads the new version from its GitHub page, checks the file, installs it and restarts. Your settings are kept.
-- **Automatic check:** at start and once a day the app looks for a new version and notifies you. It never installs without asking. Switch it off with **Check for updates automatically** in the tray menu.
+- **Update (1.4.0 and newer):** choose **Control panel → Tools → Check for updates** or use the tray menu. If a newer version is available, the button shows its version. Confirm to install. The app downloads the new version from its GitHub page, checks the file, installs it and restarts. Your settings are kept.
+- **Automatic check:** at start and once a day the app looks for a new version and notifies you. It never installs without asking. Switch it off with **Check for updates automatically** in **Tools** or the tray menu.
 - **Update by hand, or from 1.3.0 and older:** quit the app from the tray, extract the new zip to a new folder, and run it.
 - **Remove:** quit the app, then delete its folder and `%APPDATA%\GameTranslateOverlay`.

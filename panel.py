@@ -9,6 +9,7 @@ from PIL import Image, ImageDraw, ImageFont, ImageTk
 import engines
 from branding import icon, MINT, NAVY, WHITE
 from languages import LANGS
+from provider_icons import provider_icon
 
 WIDTH = 416
 CARD = "#1D2532"
@@ -135,7 +136,15 @@ class Artwork:
         stepper = action[0] == "adjust"
         hot = not stepper and self.hit((66, y, 397, y+62), action)
         self.box((66, y, 397, y+62), HOVER if hot else CARD, 10, EDGE)
-        self.glyph(90, y+22, symbol, MINT if hot else WHITE)
+        if action[0] == "engine":
+            mark = provider_icon(action[1], self.p(22))
+            self.box((76, y+17, 104, y+45), "#FFFFFF", 7)
+            if mark is not None:
+                self.image.paste(mark, self.coords((79, y+20)), mark)
+            else:
+                self.text(90, y+31, name[:1].upper(), 16, NAVY, "segoeuib", "mm")
+        else:
+            self.glyph(90, y+22, symbol, MINT if hot else WHITE)
         self.text(110, y+20, name, 13, face="seguisb", limit=218)
         self.text(110, y+42, detail, 12, MUTED, limit=222)
         if stepper:
@@ -175,8 +184,13 @@ def rows(app, page):
         for eid, name, _ in engines.ENGINES:
             info = engines.INFO[eid]
             yield (name, f"Benchmark   •   Tier {info['tier']}    /    {info['score']} points",
-                   ("engine", eid), "\ue8fd", eid in cfg["engines"])
+                   ("engine", eid), None, eid in cfg["engines"])
     else:
+        release = app.update_info
+        title = f"Update to version {release['version']}" if release else "Check for updates"
+        yield title, "Check the latest GitHub release", "update", "\ue895"
+        yield ("Check for updates automatically", "At startup and daily • Notify only",
+               ("flip", "check_updates"), "\ue823", cfg["check_updates"])
         yield "Open settings file", "Edit config.json", "config", "\ue713"
         yield "Reload settings file", "Apply manual edits", "reload", "\ue72c"
         yield "Run self-test", "Check OCR and translation", "selftest", "\ue73e"
