@@ -7,7 +7,7 @@
 <p align="center">
 <a href="https://github.com/TROALINISM/GameTranslateOverlay/actions/workflows/release.yml"><img src="https://img.shields.io/github/actions/workflow/status/TROALINISM/GameTranslateOverlay/release.yml?label=Build&amp;logo=github" alt="Build status"></a>
 <a href="https://github.com/TROALINISM/GameTranslateOverlay/releases/latest"><img src="https://img.shields.io/github/v/release/TROALINISM/GameTranslateOverlay?label=release" alt="Latest release"></a>
-<a href="LICENSE"><img src="https://img.shields.io/github/license/TROALINISM/GameTranslateOverlay?label=license" alt="License: MIT"></a>
+<a href="LICENSE"><img src="https://img.shields.io/github/license/TROALINISM/GameTranslateOverlay?label=license&amp;color=blue" alt="License: MIT"></a>
 </p>
 
 <p align="center">
