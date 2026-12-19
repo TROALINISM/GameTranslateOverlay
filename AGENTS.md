@@ -31,6 +31,8 @@ that exists, and what must not be invented. The owner decides how things look.
 - `languages.py`, `language_data.py`: the 249 languages, and the codes each service uses for them
 - `tools/benchmark.py`: scores the translators. It uses up free limits, so run it only when needed
 - `panel.py`: the control panel. `branding.py`: colours and the app icon, drawn in code
+- `provider_icons.py`, `assets/providers/`: translator icons, one `<id>.png` each (origins in `SOURCES.md`).
+  Claude Code adds or replaces the files. Never download them at run time
 - `test_ui.py`: UI checks. No network, hotkeys, tray or game input
 - `build.bat`: PyInstaller build, self-test and zip. Output goes to `dist/`, which is not in git
 - `.github/workflows/release.yml`: builds and publishes a Release when a `v*` tag is pushed

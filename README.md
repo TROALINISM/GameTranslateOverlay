@@ -90,6 +90,9 @@ game-chat lines, one request each, in 14 language pairs.
 Most of these services publish no limit for free use, so nobody can promise how much they allow. Even
 Google has temporarily blocked heavy use.
 
+If no translator you have switched on can auto-detect, the app tells you, switches *Auto-detect* off and
+sets **Chat language** to the language you send replies in.
+
 These are free public web services used without accounts. They may change or limit usage at any time, which is why the app falls back automatically.
 
 ## Settings

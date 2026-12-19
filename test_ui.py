@@ -142,6 +142,32 @@ class UiTest(unittest.TestCase):
             self.assertIsNone(app.reply_win)
             thread.return_value.start.assert_called_once()
 
+    def test_auto_detect_needs_a_capable_translator(self):
+        app, eng = self.app, panel.engines
+        for eid, _, fn in eng.ENGINES:
+            self.assertEqual(fn.auto_ok, "auto-detect" in eng.INFO[eid]["tags"], eid)
+        app.cfg["engines"] = ["google", "lingvanex"]
+        with patch.object(overlay.threading, "Thread") as box:
+            app.handle(("set", "source_lang", "auto"))
+            self.assertEqual(app.cfg["source_lang"], "auto")
+            box.assert_not_called()
+            app.handle(("engine", "google"))  # last one that can auto-detect
+            self.assertEqual(app.cfg["source_lang"], app.cfg["reply_lang"])
+            box.assert_called_once()
+            app.handle(("set", "source_lang", "auto"))  # refused again
+            self.assertEqual(app.cfg["source_lang"], app.cfg["reply_lang"])
+            self.assertEqual(box.call_count, 2)
+            # Yandex can auto-detect, but not into Arabic. Never pick the user's own language.
+            app.cfg.update(engines=["yandex"], target_lang="ar", reply_lang="ar", source_lang="auto")
+            self.assertIn("either", app.check_auto())
+            self.assertEqual(app.cfg["source_lang"], "en")
+
+    def test_provider_icons(self):
+        from provider_icons import provider_icon
+        for eid, _, _ in panel.engines.ENGINES:
+            self.assertEqual(provider_icon(eid, 40).size, (40, 40), eid)
+        self.assertIsNone(provider_icon("missing"))
+
     def test_failures(self):
         app = self.app
         app.cfg["engines"] = ["google"]

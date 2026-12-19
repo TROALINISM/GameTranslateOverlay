@@ -38,6 +38,7 @@ def _ts(engine, auto_ok=True):
         if len(parts) != len(texts):
             parts = [one(t) for t in texts]
         return parts
+    run.service, run.auto_ok = engine, auto_ok
     return run
 
 
@@ -97,10 +98,17 @@ def apertium(texts, src, dst):
     return out
 
 
+# what supports() needs to know; None = the service publishes no language list
+google.service, google.auto_ok = "google", True
+mymemory.service, mymemory.auto_ok = None, False
+apertium.service, apertium.auto_ok = "apertium", False
+
+
 def _strip_html(fn):
     import html, re
     def run(texts, src, dst):
         return [html.unescape(re.sub(r"<[^>]+>", "", t)) for t in fn(texts, src, dst)]
+    run.service, run.auto_ok = fn.service, fn.auto_ok
     return run
 
 
@@ -165,6 +173,19 @@ INFO = {
     "apertium":     _info("D", 14, 67, ["few-pairs", "literal-wording"]),
 }
 ENGINE_BY_ID = {e[0]: e for e in ENGINES}
+
+def supports(eid, src, dst):
+    """Can this translator do this pair at all? `src` may be "auto". No network use."""
+    fn = ENGINE_BY_ID[eid][2]
+    if src == "auto" and not fn.auto_ok:
+        return False
+    try:
+        if fn.service:
+            service_pair(fn.service, src, dst)
+        return True
+    except NotSupported:
+        return False
+
 
 _cooldown = {}  # id -> time it may be used again
 

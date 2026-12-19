@@ -102,6 +102,7 @@ Only these values are real. Read them live; do not copy them into UI code.
 | Languages and names | `languages.LANGS`. Common ones come first (`languages.COMMON`), then A to Z |
 | Translators in order | `engines.ENGINES`: `(id, name, function)` |
 | Translator rank, tags and facts | `engines.INFO[id]`: `tier` (S to D), `score`, `usage`, `quality` (0 to 100), `tags`. Fixed benchmark results, not live readings |
+| Translator icon | `provider_icons.provider_icon(id, size)`: square RGBA image with transparency, or `None` (a fallback is required). Some are dark or black, such as MyMemory, Argos and SYSTRAN, so check them on the real background. Do not recolour or redraw a logo. Both Google entries share one |
 | Whether a translator supports a language | `languages.service_pair`, which raises `NotSupported` |
 | Installed OCR languages | `App.ocr_langs`, read once at start |
 | Version | `VERSION` in `overlay.py` |
@@ -136,8 +137,14 @@ Long lists need care:
 translator cannot be turned off, all translators failed (at most once a minute), reply could not be
 translated, translator test started.
 
-**Message boxes that exist:** self-test result, translator test result, already running, crash with
+**Message boxes that exist:** Auto-detect switched off (below), self-test result, translator test result, already running, crash with
 the log path.
+
+**Auto-detect check** (`App.check_auto`): if `source_lang` is `auto` and no enabled translator can
+auto-detect into `target_lang`, a message explains it and `source_lang` becomes the reply language (or
+English or Spanish if that is the user's own language). It runs at start, on reload and after every
+setting or translator change, so the UI must redraw from `App.cfg` instead of assuming its change was
+kept. `engines.supports(id, src, dst)` tells whether a translator can do a pair; `src` may be `auto`.
 
 ## 8. Behaviour that must not break
 

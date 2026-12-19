@@ -32,9 +32,10 @@ import engines
 from branding import icon, MINT, NAVY, WHITE
 from panel import Panel, CARD, MUTED
 from languages import COMMON, LANGS
+from provider_icons import provider_icon
 
 APP_NAME = "GameTranslateOverlay"
-VERSION = "1.2.0"
+VERSION = "1.2.1"
 
 # ---------------------------------------------------------------- setup
 try:  # make tkinter and screen-capture coordinates agree on scaled displays
@@ -261,6 +262,9 @@ def self_test(cfg):
     except Exception as e:
         ok = False
         report.append(f"TRANSLATION FAILED: {e}")
+    icons = sum(provider_icon(e[0]) is not None for e in engines.ENGINES)
+    report.append(f"Translator icons: {icons}/{len(engines.ENGINES)}")
+    ok &= icons > 0  # none at all means they were not packaged
     report.insert(0, "SELF-TEST " + ("PASSED" if ok else "FAILED"))
     log.info("\n".join(report))
     return ok, "\n".join(report)
@@ -291,6 +295,7 @@ def test_engines(cfg):
 class App:
     def __init__(self):
         self.cfg = load_cfg()
+        self.check_auto()
         save_cfg(self.cfg)
         self.ocr_langs = installed_ocr_langs()
         self.enabled = False
@@ -489,7 +494,32 @@ class App:
         if self.panel:
             self.panel.render()
 
+    def check_auto(self):
+        """Auto-detect needs an enabled translator that can do it. If there is none, switch it
+        off and tell the user. Returns the message, or None if all is well."""
+        cfg = self.cfg
+        usable = lambda src: any(engines.supports(e, src, cfg["target_lang"]) for e in cfg["engines"])
+        if cfg["source_lang"] != "auto" or usable("auto"):
+            return None
+        # Best guess for the chat: the language the user replies in.
+        mine = cfg["target_lang"]
+        cfg["source_lang"] = next(c for c in (cfg["reply_lang"], "en", "es") if c != mine)
+        names = dict(LANGS)
+        chat = names[cfg["source_lang"]]
+        msg = (f"None of the translators you have switched on can auto-detect the chat language "
+               f"and translate it into {names[mine]}.\n\n"
+               f"Auto-detect has been switched off and Chat language is now {chat}. "
+               f"If the chat is in another language, change Chat language.\n\n"
+               f"To use Auto-detect, switch on a translator that supports it, such as Google or Bing.")
+        if not usable(cfg["source_lang"]):
+            msg += f"\n\nThe translators switched on cannot translate {chat} into {names[mine]} either."
+        log.warning("auto-detect switched off: no enabled translator supports it")
+        threading.Thread(target=ctypes.windll.user32.MessageBoxW, daemon=True, args=(
+            None, msg, "Game Translate Overlay", 0x30 | 0x10000 | 0x40000)).start()  # warning, front, topmost
+        return msg
+
     def apply_cfg(self):
+        self.check_auto()
         save_cfg(self.cfg)
         self.worker.reset()
         self.overlay.attributes("-alpha", float(self.cfg["opacity"]))

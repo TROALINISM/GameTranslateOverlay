@@ -7,7 +7,7 @@ python -m PyInstaller --noconfirm --clean --windowed --name GameTranslateOverlay
   --collect-all translators --collect-submodules winrt ^
   --exclude-module cv2 --exclude-module numpy --exclude-module jedi --exclude-module IPython ^
   --exclude-module fastapi --exclude-module uvicorn --exclude-module pandas --exclude-module matplotlib ^
-  --hidden-import pystray._win32 ^
+  --hidden-import pystray._win32 --add-data "assets\providers;assets\providers" ^
   overlay.py || exit /b 1
 REM build\ holds an incomplete exe that cannot run; remove it so nobody opens it by mistake.
 rmdir /s /q build
