@@ -9,6 +9,8 @@ python -m PyInstaller --noconfirm --clean --windowed --name GameTranslateOverlay
   --exclude-module fastapi --exclude-module uvicorn --exclude-module pandas --exclude-module matplotlib ^
   --hidden-import pystray._win32 ^
   overlay.py || exit /b 1
+REM build\ holds an incomplete exe that cannot run; remove it so nobody opens it by mistake.
+rmdir /s /q build
 copy /y README.md dist\GameTranslateOverlay\ >nul
 if defined SKIP_SELFTEST goto zip
 dist\GameTranslateOverlay\GameTranslateOverlay.exe --selftest
