@@ -35,6 +35,7 @@ that exists, and what must not be invented. The owner decides how things look.
 - `tools/benchmark.py`: scores the translators. It uses up free limits, so run it only when needed
 - `tools/test_release.py`: tests a release zip and a real update from an older version, before and after
   publishing. Claude Code runs it for every release
+- `tools/collect_licenses.py`: puts the licence texts of all bundled libraries into the build
 - `panel.py`: the control panel. `branding.py`: colours and the app icon, drawn in code
 - `key_capture.py`: lets the reply box receive typing without taking the focus
 - `updater.py`: finds and installs new GitHub releases. The release zip must keep its name and its
@@ -84,6 +85,11 @@ Quit the running app before building, or its files are locked.
   returned Chinese).
 - Check the actual text returned. Some services return an error message as if it were a translation.
 - No API keys or accounts. Update the list in `TRANSLATORS.md` and the count in `README.md` and `overlay.py`.
+
+## Licences
+
+Our code is MIT. The packaged app is GPLv3 because of `translators`. Do not copy code from GPL projects into
+this repository, and only add libraries whose licence is compatible with GPLv3. See `THIRD_PARTY_NOTICES.md`.
 
 ## Releasing (Claude Code only)
 

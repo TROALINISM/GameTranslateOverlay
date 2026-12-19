@@ -48,9 +48,11 @@ def build(work):
     src = os.path.join(work, "src")
     os.makedirs(src)
     for name in os.listdir(ROOT):
-        if name.endswith(".py") or name in ("requirements.txt", "INSTRUCTIONS.md", "build.bat"):
+        if name.endswith(".py") or name in (
+                "requirements.txt", "INSTRUCTIONS.md", "build.bat", "LICENSE", "THIRD_PARTY_NOTICES.md"):
             shutil.copy2(os.path.join(ROOT, name), src)
-    shutil.copytree(os.path.join(ROOT, "assets"), os.path.join(src, "assets"))
+    for name in ("assets", "tools"):
+        shutil.copytree(os.path.join(ROOT, name), os.path.join(src, name))
 
     def edit(name, *changes):
         path = os.path.join(src, name)
@@ -167,6 +169,9 @@ def test(work, zip_path):
         z.extractall(fresh)
     fresh = os.path.join(fresh, "GameTranslateOverlay")
     expect("zip has only the app's files", sorted(os.listdir(fresh)) == sorted(updater.PARTS), os.listdir(fresh))
+    licenses = os.path.join(fresh, "_internal", "licenses")
+    expect("licence texts are included", all(os.path.isfile(os.path.join(licenses, *p)) for p in (
+        ["GameTranslateOverlay.txt"], ["THIRD_PARTY_NOTICES.md"], ["PACKAGES.txt"], ["translators", "1-LICENSE"])))
     code = subprocess.run([os.path.join(fresh, updater.EXE), "--selftest"], env=env, timeout=180).returncode
     expect("new version passes its self-test", code == 0 and "icons: 21/21" in read(log), read(log))
 

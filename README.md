@@ -50,4 +50,8 @@ Start with [Troubleshooting](INSTRUCTIONS.md#troubleshooting). If that does not 
 
 To build the app or change the code, see [CONTRIBUTING.md](CONTRIBUTING.md).
 
+## Licence
+
+The source code is under the [MIT licence](LICENSE). The packaged app also contains GPLv3 software, so the download as a whole is under GPLv3. [Details](THIRD_PARTY_NOTICES.md)
+
 <sub>Not affiliated with or endorsed by any game or translation service. Names and logos belong to their owners.</sub>
