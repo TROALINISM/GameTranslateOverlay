@@ -50,7 +50,7 @@ Windows does not offer OCR for every language. Without it the app cannot read th
 
 ## Control panel
 
-Right-click the GTO/OCR tray icon and choose **Control panel**. Click the power button to show or hide the overlay. Drag the header to move the panel. Closing it leaves the app running.
+Right-click the GTO tray icon and choose **Control panel**. Click the power button to show or hide the overlay. Drag the header to move the panel. Closing it leaves the app running.
 
 - **Languages** lets you search by language name or code. Choose the game's chat language, your reading language, the language for outgoing replies and an installed OCR language separately.
 - **Overlay** controls placement, chat area, text size, opacity, line count, read interval, visibility at launch and automatic reply sending. Scroll for more options. Opacity affects text too.
