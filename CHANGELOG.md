@@ -1,5 +1,9 @@
 # What's new
 
+## 1.4.1
+
+- Fixed: with **Overlay position** set to **Cover chat**, the app read its own translation and showed garbage. In this position the overlay no longer appears in screenshots, recordings or streams.
+
 ## 1.4.0
 
 - The app icon pairs two chat bubbles with a GTO wordmark. The tray shows just the sight inside the bubbles. Translator rows show service logos.

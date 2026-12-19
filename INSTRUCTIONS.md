@@ -95,7 +95,7 @@ Most settings are in the control panel. Update controls are in **Tools** and the
 | `ocr_lang` | `auto` | Windows OCR language tag, e.g. `en-US`, `ar-SA` |
 | `engines` | all 21 | Enabled translators, in order |
 | `interval` | `0.8` | Seconds between screen checks |
-| `position` | `below` | `below`, `above`, `right`, `over` |
+| `position` | `below` | `below`, `above`, `right`, `over`. With `over` (Cover chat) the overlay does not appear in screenshots, recordings or streams |
 | `font_size` / `opacity` | `13` / `0.85` | Overlay look |
 | `max_lines` | `12` | Most recent chat lines shown |
 | `hotkey_toggle` / `hotkey_region` / `hotkey_reply` | `ctrl+shift+t` / `r` / `y` | Hotkeys |

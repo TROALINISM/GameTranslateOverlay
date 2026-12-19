@@ -37,7 +37,7 @@ from languages import COMMON, LANGS
 from provider_icons import provider_icon
 
 APP_NAME = "GameTranslateOverlay"
-VERSION = "1.4.0"
+VERSION = "1.4.1"
 
 # ---------------------------------------------------------------- setup
 try:  # make tkinter and screen-capture coordinates agree on scaled displays
@@ -126,6 +126,13 @@ def add_window_flags(win, flags):
     hwnd = ctypes.windll.user32.GetParent(win.winfo_id())
     style = ctypes.windll.user32.GetWindowLongW(hwnd, GWL_EXSTYLE)
     ctypes.windll.user32.SetWindowLongW(hwnd, GWL_EXSTYLE, style | flags)
+
+
+def hide_from_capture(win, hide):
+    """Keeps a window visible to the user but out of screen captures. False if Windows cannot (before 10 2004)."""
+    u32 = ctypes.windll.user32
+    return bool(u32.SetWindowDisplayAffinity(ctypes.c_void_p(u32.GetAncestor(win.winfo_id(), 2)),
+                                             0x11 if hide else 0))  # WDA_EXCLUDEFROMCAPTURE
 
 
 def focus_window(hwnd):
@@ -632,6 +639,10 @@ class App:
         self.overlay.update_idletasks()
         ch = max(self.label.winfo_reqheight(), 30)
         pos = self.cfg["position"]
+        # Covering the chat, the overlay would read its own text. Elsewhere it stays visible in
+        # screenshots and streams.
+        if not hide_from_capture(self.overlay, pos == "over") and pos == "over":
+            pos = "below"
         if pos == "over":
             geo = (w, max(h, ch), x, y)
         elif pos == "above":

@@ -272,6 +272,53 @@ class UiTest(unittest.TestCase):
         self.assertEqual(next(panel.rows(app, 3))[0], "Update to version 9.0.0")
         p.close()
 
+    def test_cover_chat_does_not_read_itself(self):
+        """Real screen, capture and OCR. Needs an unlocked desktop."""
+        app = self.app
+        game = tk.Toplevel(app.root)
+        game.overrideredirect(True)
+        game.attributes("-topmost", True)
+        game.geometry("560x90+40+40")
+        tk.Label(game, text="Hello friends, good luck", font=("Segoe UI", 20), bg="white", fg="black").pack(
+            fill="both", expand=True)
+        app.root.update()
+        app.cfg.update(region=[40, 40, 560, 90], position="over", interval=0.2)
+        app.enabled, app.quitting, app.out = True, False, queue.Queue()
+        app.label.config(text="\u2026")
+        app.place_overlay()
+        app.overlay.wm_deiconify()
+        app.overlay.lift()
+        app.root.update()
+        seen = []
+
+        def translate(lines, *args, **kwargs):
+            seen.extend(lines)
+            return ["\u0645\u0631\u062d\u0628\u0627 \u0623\u0635\u062f\u0642\u0627\u0621"] * len(lines), "fake"
+        with patch.object(overlay.engines, "translate_chain", translate):
+            worker = overlay.Worker(app)
+            worker.start()
+            end = overlay.time.time() + 4
+            while overlay.time.time() < end:
+                try:
+                    app.label.config(text="\n".join(app.out.get_nowait()))
+                    app.place_overlay()
+                except queue.Empty:
+                    pass
+                app.root.update()
+                overlay.time.sleep(0.02)
+            app.quitting = True
+            worker.join(5)
+        self.assertEqual(seen, ["Hello friends, good luck"])
+        self.assertTrue(app.overlay.winfo_viewable())
+
+    def test_cover_chat_without_capture_support(self):
+        app = self.app
+        app.cfg.update(region=[40, 40, 560, 90], position="over")
+        with patch.object(overlay, "hide_from_capture", return_value=False):
+            app.place_overlay()
+        app.root.update_idletasks()
+        self.assertGreaterEqual(int(app.overlay.geometry().split("+")[2]), 130)
+
     def test_provider_icons(self):
         from provider_icons import provider_icon
         for eid, _, _ in panel.engines.ENGINES:

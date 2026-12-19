@@ -71,7 +71,7 @@ today. "File" means it works but can only be changed in `config.json`; a new UI 
 | `source_lang` | `auto` or a code from `LANGS` | `auto` | Menu | Language of the game chat |
 | `reply_lang` | code from `LANGS` | `es` | Menu | Language replies are sent in |
 | `ocr_lang` | `auto` or a tag from `App.ocr_langs` | `auto` | Menu | Screen-reading language. Offer **only installed** ones |
-| `position` | `below`, `above`, `right`, `over` | `below` | Menu | Overlay position relative to the chat area. There is no free dragging |
+| `position` | `below`, `above`, `right`, `over` | `below` | Menu | Overlay position relative to the chat area. There is no free dragging. With `over`, the overlay is hidden from screen capture so the app does not read itself, so it is missing from screenshots too |
 | `engines` | list of ids from `engines.ENGINES` | all | Menu | Enabled translators. At least one |
 | `region` | `[x, y, w, h]` or `null` | `null` | Picker | Screen pixels. Can be negative on multi-monitor setups. There is only one area |
 | `interval` | seconds; below 0.2 is treated as 0.2 | `0.8` | Panel | Time between screen reads |
