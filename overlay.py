@@ -29,6 +29,8 @@ import winocr
 from PIL import Image, ImageDraw, ImageOps
 
 import engines
+from branding import icon, MINT, NAVY, WHITE
+from panel import Panel, CARD, MUTED
 from languages import COMMON, LANGS
 
 APP_NAME = "GameTranslateOverlay"
@@ -295,6 +297,7 @@ class App:
         self.quitting = False
         self.engine_used = "-"
         self.reply_win = None
+        self.panel = None
         self.out = queue.Queue()
         self.cmds = queue.Queue()
 
@@ -322,9 +325,11 @@ class App:
         self.overlay.overrideredirect(True)
         self.overlay.attributes("-topmost", True)
         self.overlay.attributes("-alpha", float(self.cfg["opacity"]))
-        self.overlay.configure(bg="#111111")
-        self.label = tk.Label(self.overlay, text="", fg="#ffffff", bg="#111111", justify="left",
-                              anchor="nw", font=("Segoe UI", int(self.cfg["font_size"])), padx=8, pady=6)
+        self.overlay.configure(bg=NAVY)
+        self.stripe = tk.Frame(self.overlay, bg=MINT, width=3)
+        self.stripe.pack(side="left", fill="y")
+        self.label = tk.Label(self.overlay, text="", fg=WHITE, bg=NAVY, justify="left",
+                              anchor="nw", font=("Segoe UI", int(self.cfg["font_size"])), padx=10, pady=7)
         self.label.pack(fill="both", expand=True)
         self.overlay.withdraw()
         self.overlay.update_idletasks()
@@ -351,11 +356,7 @@ class App:
                 self.notify(f"Invalid hotkey in settings: {key} = {self.cfg[key]}")
 
     def icon_image(self):
-        img = Image.new("RGBA", (64, 64), (0, 0, 0, 0))
-        d = ImageDraw.Draw(img)
-        d.rounded_rectangle((2, 2, 62, 62), 14, fill=(40, 120, 220) if self.enabled else (95, 95, 95))
-        d.text((32, 32), "Tr", fill="white", font_size=32, anchor="mm")
-        return img
+        return icon(64, self.enabled)
 
     def menu(self):
         put = lambda c: (lambda *_: self.cmds.put(c))
@@ -387,6 +388,8 @@ class App:
             for eid, name, _ in engines.ENGINES]
 
         return pystray.Menu(
+            pystray.MenuItem("Control panel…", put("panel")),
+            pystray.Menu.SEPARATOR,
             pystray.MenuItem(lambda _: f"Show overlay ({self.cfg['hotkey_toggle']})", put("toggle"),
                              checked=lambda _: self.enabled, default=True),
             pystray.MenuItem(lambda _: f"Select chat area ({self.cfg['hotkey_region']})", put("region")),
@@ -403,11 +406,11 @@ class App:
             pystray.MenuItem("Translators (tried top to bottom)", pystray.Menu(*engine_items)),
             pystray.MenuItem(lambda _: f"Last used: {self.engine_used}", None, enabled=False),
             pystray.Menu.SEPARATOR,
-            pystray.MenuItem("Open settings file", lambda *_: os.startfile(CFG_PATH)),
+            pystray.MenuItem("Open settings file", put("config")),
             pystray.MenuItem("Reload settings file", put("reload")),
             pystray.MenuItem("Run self-test", put("selftest")),
             pystray.MenuItem("Test all translators", put("testengines")),
-            pystray.MenuItem("Open log", lambda *_: os.startfile(LOG_PATH)),
+            pystray.MenuItem("Open log", put("log")),
             pystray.MenuItem("Quit", put("quit")),
         )
 
@@ -426,6 +429,7 @@ class App:
             while True:
                 lines = self.out.get_nowait()
                 if self.enabled:
+                    self.stripe.config(bg="#FEBC2E" if lines and lines[0].startswith("⚠") else MINT)
                     self.label.config(text="\n".join(lines) if lines else "…")
                     self.place_overlay()
         except queue.Empty:
@@ -434,7 +438,15 @@ class App:
 
     def handle(self, cmd):
         log.info("command: %s", cmd)
-        if cmd == "toggle":
+        if cmd == "panel":
+            if self.panel:
+                self.panel.win.lift()
+                self.panel.win.focus_force()
+            elif not self.reply_win and not getattr(self, "sel_win", None):
+                self.panel = Panel(self, VERSION)
+        elif cmd in ("config", "log"):
+            os.startfile(CFG_PATH if cmd == "config" else LOG_PATH)
+        elif cmd == "toggle":
             self.toggle()
         elif cmd == "region":
             self.select_region()
@@ -474,6 +486,9 @@ class App:
                 cur.sort(key=order.index)
             self.apply_cfg()
 
+        if self.panel:
+            self.panel.render()
+
     def apply_cfg(self):
         save_cfg(self.cfg)
         self.worker.reset()
@@ -490,6 +505,7 @@ class App:
         self.enabled = not self.enabled
         if self.enabled:
             self.worker.last_hash = None
+            self.stripe.config(bg=MINT)
             self.label.config(text="…")
             self.place_overlay()
             self.overlay.deiconify()
@@ -504,7 +520,7 @@ class App:
             return
         x, y, w, h = self.cfg["region"]
         w = max(w, 220)
-        self.label.config(wraplength=w - 16)
+        self.label.config(wraplength=w - 25)
         self.overlay.update_idletasks()
         ch = max(self.label.winfo_reqheight(), 30)
         pos = self.cfg["position"]
@@ -522,6 +538,8 @@ class App:
     def select_region(self, then_enable=False):
         if getattr(self, "sel_win", None):
             return
+        if self.panel:
+            self.panel.close()
         was_on = self.enabled
         self.overlay.withdraw()
         u32 = ctypes.windll.user32
@@ -531,12 +549,14 @@ class App:
         sel.overrideredirect(True)
         sel.geometry(f"{vw}x{vh}{vx:+d}{vy:+d}")
         sel.attributes("-topmost", True)
-        sel.attributes("-alpha", 0.3)
-        sel.configure(bg="black", cursor="cross")
-        c = tk.Canvas(sel, bg="black", highlightthickness=0)
+        sel.attributes("-alpha", 0.48)
+        sel.configure(bg=NAVY, cursor="cross")
+        c = tk.Canvas(sel, bg=NAVY, highlightthickness=0, cursor="cross")
         c.pack(fill="both", expand=True)
-        c.create_text(-vx + u32.GetSystemMetrics(0) // 2, -vy + 60, fill="white", font=("Segoe UI", 20),
-                      text="Drag a box over the game chat   (Esc = cancel)")
+        cx, cy = -vx + u32.GetSystemMetrics(0) // 2, -vy + 60
+        c.create_text(cx, cy-12, fill=MINT, font=("Segoe UI", 15, "bold"), text="Select chat area")
+        c.create_text(cx, cy+21, fill=WHITE, font=("Segoe UI", 11),
+                      text="Drag around the game chat     •     Esc to cancel")
         st = {}
 
         def finish(region):
@@ -556,11 +576,14 @@ class App:
 
         def down(e):
             st["x"], st["y"] = e.x, e.y
-            st["r"] = c.create_rectangle(e.x, e.y, e.x, e.y, outline="#33aaff", width=3)
+            st["r"] = c.create_rectangle(e.x, e.y, e.x, e.y, outline=MINT, width=3)
+            st["size"] = c.create_text(e.x, e.y, anchor="sw", fill=WHITE, font=("Segoe UI", 11, "bold"))
 
         def move(e):
             if "r" in st:
                 c.coords(st["r"], st["x"], st["y"], e.x, e.y)
+                c.coords(st["size"], min(st["x"], e.x), max(24, min(st["y"], e.y)-5))
+                c.itemconfigure(st["size"], text=f'{abs(e.x-st["x"])} × {abs(e.y-st["y"])} px')
 
         def up(e):
             if "x" not in st:
@@ -581,35 +604,43 @@ class App:
     def open_reply(self):
         if self.reply_win:
             return
+        if self.panel:
+            self.panel.close()
         u32 = ctypes.windll.user32
         game = u32.GetForegroundWindow()
         win = self.reply_win = tk.Toplevel(self.root)
         win.overrideredirect(True)
         win.attributes("-topmost", True)
-        win.configure(bg="#33aaff")
+        win.configure(bg=NAVY, highlightthickness=1, highlightbackground="#394A60")
         sw, sh = u32.GetSystemMetrics(0), u32.GetSystemMetrics(1)
-        win.geometry(f"640x70+{(sw - 640) // 2}+{int(sh * 0.7)}")
+        width = min(sw-32, round(560 * win.winfo_fpixels("1i") / 96))
         name = dict(LANGS).get(self.cfg["reply_lang"], self.cfg["reply_lang"])
-        tk.Label(win, text=f"Reply in {name}   (Enter = send, Esc = cancel)", bg="#33aaff", fg="white",
-                 font=("Segoe UI", 9, "bold")).pack(anchor="w", padx=6)
-        e = tk.Entry(win, font=("Segoe UI", 14), bg="#111111", fg="white", insertbackground="white",
+        bar = tk.Frame(win, bg=NAVY)
+        bar.pack(fill="x", padx=13, pady=7)
+        tk.Label(bar, text=f"Reply  →  {name}", bg=NAVY, fg=MINT,
+                 font=("Segoe UI", 10, "bold")).pack(side="left")
+        tk.Label(bar, text="Enter  Send     Esc  Cancel", bg=NAVY, fg=MUTED,
+                 font=("Segoe UI", 9)).pack(side="right")
+        e = tk.Entry(win, font=("Segoe UI", 14), bg=CARD, fg=WHITE, insertbackground=MINT,
                      relief="flat")
-        e.pack(fill="x", padx=3, pady=(0, 3))
+        e.pack(fill="x", padx=13, ipady=6, pady=(0, 12))
+        win.update_idletasks()
+        win.geometry(f"{width}x{win.winfo_reqheight()}+{(sw-width)//2}+{int(sh*0.7)}")
 
         def close():
             win.destroy()
             self.reply_win = None
+            if game:
+                focus_window(game)
 
         def send(_=None):
             text = e.get().strip()
             close()
             if text:
                 threading.Thread(target=self.send_reply, args=(text, game), daemon=True).start()
-            elif game:
-                focus_window(game)
 
         e.bind("<Return>", send)
-        e.bind("<Escape>", lambda _: (close(), game and focus_window(game)))
+        e.bind("<Escape>", lambda _: close())
         win.update()
         focus_window(u32.GetParent(win.winfo_id()))
         e.focus_force()

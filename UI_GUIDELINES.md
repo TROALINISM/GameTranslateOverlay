@@ -27,14 +27,16 @@ take focus, cover the game, or open by itself, except where stated below.
 | Surface | Code | Opens when | Closes when | Takes focus |
 |---|---|---|---|---|
 | Tray icon and menu | `App.menu`, `App.icon_image` | App start | Quit | Menu only |
+| Control panel | `panel.Panel` | Tray → Control panel | Close, Esc, picker or reply | Yes |
 | Translation overlay | `App.build_overlay`, `place_overlay` | Toggle on | Toggle off | **Never** |
 | Chat-area picker | `App.select_region` | Hotkey, menu, or toggle with no area set | Drag finished or Esc | Yes |
 | Reply box | `App.open_reply` | Hotkey or menu | Enter or Esc | Yes |
 | Notifications | `App.notify` | See section 7 | Windows handles it | No |
 | Message boxes | `MessageBoxW` calls | Test results, already running, crash | OK | Yes |
 
-There is **no** settings window, main window, or first-run wizard. A settings window may be added if
-the owner's design includes one; it may only expose what is listed in sections 4 and 5.
+The control panel opens only on request. Existing tray actions remain available. Settings marked
+Menu are also in the panel. The panel additionally exposes interval, font_size, opacity, max_lines,
+reply_send and start_visible. The hotkeys and reply_chat_key remain file-only.
 
 ## 4. Actions (complete list)
 
@@ -42,6 +44,7 @@ All UI triggers an action by putting a command on `App.cmds`. `App.handle` runs 
 
 | Action | Command | Default hotkey | Notes |
 |---|---|---|---|
+| Open control panel | `"panel"` | | Reuses the existing panel |
 | Show / hide overlay | `"toggle"` | Ctrl+Shift+T | Has an on/off state: `App.enabled`. With no area set, it opens the picker first, then turns on. Also the tray icon's default action |
 | Select chat area | `"region"` | Ctrl+Shift+R | |
 | Type a translated reply | `"reply"` | Ctrl+Shift+Y | Ignored if the reply box is already open |
@@ -51,8 +54,8 @@ All UI triggers an action by putting a command on `App.cmds`. `App.handle` runs 
 | Test all translators | `"testengines"` | | Up to about a minute. Notification first, then a message box |
 | Reload settings file | `"reload"` | | Re-reads `config.json` after a manual edit |
 | Quit | `"quit"` | | |
-| Open settings file | `os.startfile(CFG_PATH)` | | Opens `config.json` in the default editor |
-| Open log | `os.startfile(LOG_PATH)` | | |
+| Open settings file | `"config"` | | Opens `config.json` in the default editor |
+| Open log | `"log"` | | |
 
 Hotkeys can be changed, so always show the value from the config, never a hard-coded one.
 
@@ -70,16 +73,16 @@ today. "File" means it works but can only be changed in `config.json`; a new UI 
 | `position` | `below`, `above`, `right`, `over` | `below` | Menu | Overlay position relative to the chat area. There is no free dragging |
 | `engines` | list of ids from `engines.ENGINES` | all | Menu | Enabled translators. At least one |
 | `region` | `[x, y, w, h]` or `null` | `null` | Picker | Screen pixels. Can be negative on multi-monitor setups. There is only one area |
-| `interval` | seconds; below 0.2 is treated as 0.2 | `0.8` | File | Time between screen reads |
-| `font_size` | whole number above 0 | `13` | File | Overlay text size |
-| `opacity` | 0 to 1 (near 0 is invisible) | `0.85` | File | Whole overlay, text included |
-| `max_lines` | whole number, 1 or more | `12` | File | Most recent chat lines kept |
+| `interval` | seconds; below 0.2 is treated as 0.2 | `0.8` | Panel | Time between screen reads |
+| `font_size` | whole number above 0 | `13` | Panel | Overlay text size |
+| `opacity` | 0 to 1 (near 0 is invisible) | `0.85` | Panel | Whole overlay, text included |
+| `max_lines` | whole number, 1 or more | `12` | Panel | Most recent chat lines kept |
 | `hotkey_toggle` | `keyboard` library format | `ctrl+shift+t` | File | |
 | `hotkey_region` | same | `ctrl+shift+r` | File | |
 | `hotkey_reply` | same | `ctrl+shift+y` | File | |
 | `reply_chat_key` | key name, or `""` for none | `""` | File | Pressed to open the game's chat before typing |
-| `reply_send` | true / false | `true` | File | Press Enter after typing the reply |
-| `start_visible` | true / false | `false` | File | Show the overlay at launch. Needs an area already set |
+| `reply_send` | true / false | `true` | Panel | Press Enter after typing the reply |
+| `start_visible` | true / false | `false` | Panel | Show the overlay at launch. Needs an area already set |
 
 Rules for settings:
 - Apply changes through `("set", key, value)`. Do not write `config.json` from UI code.

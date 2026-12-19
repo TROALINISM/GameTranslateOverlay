@@ -10,7 +10,7 @@ Translates in-game chat live, on top of your game. It also lets you type a reply
 ## Quick start (for players)
 
 1. Download `GameTranslateOverlay-windows.zip` and **extract it** (right-click → Extract All).
-2. Open the folder and run **`GameTranslateOverlay.exe`**. A blue/grey **Tr** icon appears in the tray.
+2. Open the folder and run **`GameTranslateOverlay.exe`**. An **OCR** chat bubble appears in the tray. The sight turns mint when the overlay is on.
    - Windows may say "Windows protected your PC": click **More info → Run anyway**. The app isn't code-signed, so Windows shows this for any new unsigned program.
 3. In the game, press **Ctrl+Shift+R** and drag a box around the chat.
 4. Press **Ctrl+Shift+T** to show or hide the translation.
@@ -21,6 +21,17 @@ Translates in-game chat live, on top of your game. It also lets you type a reply
 | **Ctrl+Shift+R** | Select the chat area (drag a box; Esc cancels) |
 | **Ctrl+Shift+T** | Show / hide the translation overlay |
 | **Ctrl+Shift+Y** | Type a reply → it's translated and typed into the game chat |
+
+### Control panel
+
+Right-click the OCR tray icon and choose **Control panel**. Click the power button to show or hide the overlay. Drag the header to move the panel. Closing it leaves the app running.
+
+- **Languages** lets you search by language name or code. Choose the game's chat language, your reading language, the language for outgoing replies and an installed OCR language separately.
+- **Overlay** controls placement, chat area, text size, opacity, line count, read interval, visibility at launch and automatic reply sending. Scroll for more options. Opacity affects text too.
+- **Translators** lists services in fallback order. Scores come from a fixed benchmark. At least one service must stay enabled.
+- **Tools** opens the settings file or log, reloads manual edits and runs tests.
+
+Changes apply immediately. Scroll with the wheel or arrow keys. Press Esc to leave a list or close the panel. The in-game overlay stays click-through.
 
 ### Replying in another language
 Right-click the tray icon → **Send my replies in** → pick the language the other players speak.
