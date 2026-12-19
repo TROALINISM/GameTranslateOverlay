@@ -424,7 +424,7 @@ class App:
                 self.notify(f"Invalid hotkey in settings: {key} = {self.cfg[key]}")
 
     def icon_image(self):
-        return icon(64, self.enabled)
+        return icon(24, self.enabled)  # Sight-only variant for the notification area
 
     def menu(self):
         put = lambda c: (lambda *_: self.cmds.put(c))

@@ -55,6 +55,12 @@ def backdrop(enabled):
     return im
 
 
+@lru_cache(maxsize=4)
+def panel_icon(size, active):
+    # The same supersampled artwork is reused during hover and switch animation.
+    return icon(size, active)
+
+
 class Artwork:
     """Render a frame and collect the matching logical hit rectangles."""
     def __init__(self, scale, height, hover):
@@ -95,7 +101,7 @@ class Artwork:
         self.image.paste(backdrop(on).resize(self.coords((412, 178))), self.coords((2, 12)))
         self.draw.polygon(self.coords((2, 14, 13, 2, 302, 2, 271, 49, 263, 53, 2, 53)), "#101824")
         self.draw.line(self.coords((2, 53, 263, 53, 271, 49, 302, 2)), EDGE, self.p(1))
-        mark = icon(self.p(34), on)
+        mark = panel_icon(self.p(34), on)
         self.image.paste(mark, self.coords((18, 11)), mark)
         self.text(62, 27, "Game Translate", 18, face="seguisb")
         self.text(205, 29, "v" + version, 11, MUTED)

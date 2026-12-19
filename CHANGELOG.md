@@ -2,7 +2,7 @@
 
 ## 1.4.0
 
-- The GTO app icon uses a crosshair for the O. Translator rows show service logos.
+- The app icon pairs two chat bubbles with a GTO wordmark. The tray shows just the sight inside the bubbles. Translator rows show service logos.
 - Check for updates from the control panel or tray menu, and install them with one click.
 - Automatic check at start and once a day. It only notifies you, and can be switched off.
 
