@@ -5,6 +5,12 @@
 <p align="center">Read foreign game chat in your own language, live on top of your game, and reply in theirs.</p>
 
 <p align="center">
+<a href="https://github.com/TROALINISM/GameTranslateOverlay/actions/workflows/release.yml"><img src="https://img.shields.io/github/actions/workflow/status/TROALINISM/GameTranslateOverlay/release.yml?label=Build&amp;logo=github" alt="Build status"></a>
+<a href="https://github.com/TROALINISM/GameTranslateOverlay/releases/latest"><img src="https://img.shields.io/github/v/release/TROALINISM/GameTranslateOverlay?label=release" alt="Latest release"></a>
+<a href="LICENSE"><img src="https://img.shields.io/github/license/TROALINISM/GameTranslateOverlay?label=license" alt="License: MIT"></a>
+</p>
+
+<p align="center">
 <b><a href="https://github.com/TROALINISM/GameTranslateOverlay/releases/latest">Download for Windows</a></b> ·
 <a href="INSTRUCTIONS.md">Instructions</a> ·
 <a href="TRANSLATORS.md">Translators</a> ·
