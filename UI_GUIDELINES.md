@@ -30,7 +30,7 @@ take focus, cover the game, or open by itself, except where stated below.
 | Control panel | `panel.Panel` | Tray → Control panel | Close, Esc, picker or reply | Yes |
 | Translation overlay | `App.build_overlay`, `place_overlay` | Toggle on | Toggle off | **Never** |
 | Chat-area picker | `App.select_region` | Hotkey, menu, or toggle with no area set | Drag finished or Esc | Yes |
-| Reply box | `App.open_reply` | Hotkey or menu | Enter or Esc | Yes |
+| Reply box | `App.open_reply` | Hotkey or menu | Enter, Esc, or switching to another window | **No**, see section 8 |
 | Notifications | `App.notify` | See section 7 | Windows handles it | No |
 | Message boxes | `MessageBoxW` calls | Test results, already running, crash | OK | Yes |
 
@@ -135,7 +135,7 @@ Long lists need care:
 
 **Notifications that exist:** app started (with the hotkeys), settings reloaded, invalid hotkey, last
 translator cannot be turned off, all translators failed (at most once a minute), reply could not be
-translated, translator test started.
+translated, reply target window closed or changed, translator test started.
 
 **Message boxes that exist:** Auto-detect switched off (below), self-test result, translator test result, already running, crash with
 the log path.
@@ -151,6 +151,12 @@ kept. `engines.supports(id, src, dst)` tells whether a translator can do a pair;
 - The overlay is click-through, always on top, has no taskbar button, and never takes focus. Any
   interactive control must live on another surface, because the overlay cannot receive clicks.
 - If the overlay window is rebuilt, call `make_click_through` on it again.
+- The reply box does not take focus, or popups such as Windows Search would close. `key_capture.py`
+  hides the keys from other programs and `key_capture.apply` types them into the `Entry`. Keep that
+  widget a plain `tk.Entry`, and do not call `focus_force` or rely on `<Key>` bindings for it. With a
+  Chinese, Japanese or Korean keyboard, or if it is opened over the app itself, it takes focus as a
+  normal window. Both ways must work.
+- The reply is not typed if its target window is no longer in front; a notification says so.
 - After the picker or reply box closes, focus returns to the game window that had it before.
 - Touch tkinter only on the main thread. Use `App.cmds` and `App.out` from everywhere else.
 - Never run translation, OCR or network calls on the main thread; the UI would freeze.

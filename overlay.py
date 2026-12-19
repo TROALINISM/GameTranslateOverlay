@@ -29,13 +29,14 @@ import winocr
 from PIL import Image, ImageDraw, ImageOps
 
 import engines
+import key_capture
 from branding import icon, MINT, NAVY, WHITE
 from panel import Panel, CARD, MUTED
 from languages import COMMON, LANGS
 from provider_icons import provider_icon
 
 APP_NAME = "GameTranslateOverlay"
-VERSION = "1.2.1"
+VERSION = "1.3.0"
 
 # ---------------------------------------------------------------- setup
 try:  # make tkinter and screen-capture coordinates agree on scaled displays
@@ -114,8 +115,11 @@ def installed_ocr_langs():
 
 
 def make_click_through(win):
+    add_window_flags(win, 0x80000 | 0x20 | 0x80 | 0x08000000)  # LAYERED | TRANSPARENT | TOOLWINDOW | NOACTIVATE
+
+
+def add_window_flags(win, flags):
     GWL_EXSTYLE = -20
-    flags = 0x80000 | 0x20 | 0x80 | 0x08000000  # LAYERED | TRANSPARENT | TOOLWINDOW | NOACTIVATE
     hwnd = ctypes.windll.user32.GetParent(win.winfo_id())
     style = ctypes.windll.user32.GetWindowLongW(hwnd, GWL_EXSTYLE)
     ctypes.windll.user32.SetWindowLongW(hwnd, GWL_EXSTYLE, style | flags)
@@ -638,7 +642,15 @@ class App:
             self.panel.close()
         u32 = ctypes.windll.user32
         game = u32.GetForegroundWindow()
+        owner = ctypes.c_ulong()
+        u32.GetWindowThreadProcessId(game, ctypes.byref(owner))
+        # Normally the box leaves the focus alone, so chat boxes and popups such as Windows Search
+        # stay open, and key_capture brings the typing here.
+        capture = None
+        if game and owner.value != os.getpid() and not key_capture.needs_focus():
+            capture = key_capture.KeyCapture(game)
         win = self.reply_win = tk.Toplevel(self.root)
+        win.withdraw()
         win.overrideredirect(True)
         win.attributes("-topmost", True)
         win.configure(bg=NAVY, highlightthickness=1, highlightbackground="#394A60")
@@ -655,12 +667,18 @@ class App:
                      relief="flat")
         e.pack(fill="x", padx=13, ipady=6, pady=(0, 12))
         win.update_idletasks()
-        win.geometry(f"{width}x{win.winfo_reqheight()}+{(sw-width)//2}+{int(sh*0.7)}")
+        # Windows draws Search and Start above every normal window, so stay clear of them.
+        kind = ctypes.create_unicode_buffer(64)
+        u32.GetClassNameW(game, kind, 64)
+        top = 12 if kind.value == "Windows.UI.Core.CoreWindow" else int(sh*0.7)
+        win.geometry(f"{width}x{win.winfo_reqheight()}+{(sw-width)//2}+{top}")
 
         def close():
+            if capture:
+                capture.stop()
             win.destroy()
             self.reply_win = None
-            if game:
+            if game and not capture:
                 focus_window(game)
 
         def send(_=None):
@@ -671,6 +689,31 @@ class App:
 
         e.bind("<Return>", send)
         e.bind("<Escape>", lambda _: close())
+
+        def pump(away=0):
+            while not capture.events.empty():
+                event = capture.events.get()
+                if event[0] == "enter":
+                    return send()
+                if event[0] == "escape":
+                    return close()
+                key_capture.apply(e, event)
+            # the user went to another window: there is nothing left to reply to
+            away = 0 if u32.GetForegroundWindow() == game else away + 1
+            if away > 20:
+                return close()
+            win.after(15, pump, away)
+
+        if capture:
+            add_window_flags(win, 0x80 | 0x08000000)  # TOOLWINDOW | NOACTIVATE
+            if capture.start():
+                win.deiconify()
+                e.event_generate("<FocusIn>")  # only draws the text cursor; the real focus stays put
+                pump()
+                return
+            log.error("keyboard hook refused, the reply box will take the focus instead")
+            capture = None
+        win.deiconify()
         win.update()
         focus_window(u32.GetParent(win.winfo_id()))
         e.focus_force()
@@ -689,6 +732,10 @@ class App:
         if game:
             focus_window(game)
         time.sleep(0.15)
+        if game and ctypes.windll.user32.GetForegroundWindow() != game:
+            log.error("reply not typed: the window it was meant for is no longer in front")
+            self.notify("The window you were replying in was closed or changed; nothing was sent.")
+            return
         if self.cfg["reply_chat_key"]:
             keyboard.press_and_release(self.cfg["reply_chat_key"])
             time.sleep(0.15)

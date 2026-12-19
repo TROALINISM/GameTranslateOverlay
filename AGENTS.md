@@ -31,6 +31,7 @@ that exists, and what must not be invented. The owner decides how things look.
 - `languages.py`, `language_data.py`: the 249 languages, and the codes each service uses for them
 - `tools/benchmark.py`: scores the translators. It uses up free limits, so run it only when needed
 - `panel.py`: the control panel. `branding.py`: colours and the app icon, drawn in code
+- `key_capture.py`: lets the reply box receive typing without taking the focus
 - `provider_icons.py`, `assets/providers/`: translator icons, one `<id>.png` each (origins in `SOURCES.md`).
   Claude Code adds or replaces the files. Never download them at run time
 - `test_ui.py`: UI checks. No network, hotkeys, tray or game input

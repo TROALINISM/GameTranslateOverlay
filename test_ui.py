@@ -15,6 +15,7 @@ with tempfile.TemporaryDirectory() as profile, patch.dict(os.environ, APPDATA=pr
     import logging
     with patch.object(logging, "basicConfig"):
         import overlay
+import key_capture
 import panel
 
 
@@ -120,7 +121,7 @@ class UiTest(unittest.TestCase):
             bindings[event] = fn
 
         # Exercise Tk callbacks without mapping a fullscreen window or typing.
-        with patch.object(tk.Misc, "bind", capture), patch.object(tk.Misc, "update"), \
+        with patch.object(key_capture, "needs_focus", return_value=True), patch.object(tk.Misc, "bind", capture), patch.object(tk.Misc, "update"), \
                 patch.object(tk.Misc, "update_idletasks"), patch.object(overlay.threading, "Thread") as thread:
             app.select_region()
             bindings["<Escape>"](None)
@@ -161,6 +162,63 @@ class UiTest(unittest.TestCase):
             app.cfg.update(engines=["yandex"], target_lang="ar", reply_lang="ar", source_lang="auto")
             self.assertIn("either", app.check_auto())
             self.assertEqual(app.cfg["source_lang"], "en")
+
+    def test_key_capture(self):
+        """Feeds keys to the hook's logic directly. No real hook is installed."""
+        count = key_capture.user32.GetKeyboardLayoutList(0, None)
+        layouts = (key_capture.ctypes.c_void_p * count)()
+        key_capture.user32.GetKeyboardLayoutList(count, layouts)
+        english = next((h for h in layouts if h and h & 0xFFFF == 0x409), None)
+        if not english:
+            self.skipTest("no US English keyboard layout")
+        held = set()
+        api = Mock(wraps=key_capture.user32)
+        api.GetAsyncKeyState = lambda vk: -1 if vk in held else 0
+        api.GetForegroundWindow = lambda: 7
+        with patch.object(key_capture, "user32", api), patch.object(key_capture, "foreground_layout", lambda: english):
+            k = key_capture.KeyCapture(7)
+            entry = tk.Entry(self.app.root)
+
+            def tap(vk):
+                down = k.handle(vk, 0, True)
+                self.assertEqual(k.handle(vk, 0, False), down)  # press and release go the same way
+                while not k.events.empty():
+                    event = k.events.get()
+                    if event[0] not in ("enter", "escape"):
+                        key_capture.apply(entry, event)
+                return down
+
+            k.already_down = {0x59}                   # Y of the hotkey is still held
+            self.assertTrue(k.handle(0x59, 0, True))  # its auto-repeat is not typed
+            self.assertFalse(k.handle(0x59, 0, False))  # other programs see it released
+            for vk in (0x48, 0x49, 0x20, 0x59, 0x4F):
+                self.assertTrue(tap(vk))
+            self.assertEqual(entry.get(), "hi yo")
+            held.add(key_capture.SHIFT)
+            tap(0x41)
+            tap(0x31)
+            held.clear()
+            self.assertEqual(entry.get(), "hi yoA!")
+            held.add(key_capture.CTRL)
+            tap(0x08)
+            self.assertEqual(entry.get(), "hi ")
+            tap(0x41)
+            held.clear()
+            tap(0x42)
+            self.assertEqual(entry.get(), "b")        # typing replaces the selection
+            tap(0x08)
+            self.assertEqual(entry.get(), "")
+            self.assertFalse(tap(key_capture.SHIFT))
+            held.add(key_capture.ALT)
+            self.assertFalse(tap(0x09))               # Alt+Tab
+            held.clear()
+            api.GetForegroundWindow = lambda: 8
+            self.assertFalse(tap(0x41))               # another window is in front
+            api.GetForegroundWindow = lambda: 7
+            self.assertTrue(k.handle(0x0D, 0, True))
+            self.assertFalse(k.active)
+            self.assertFalse(k.handle(0x41, 0, True))  # typing works normally again
+            self.assertTrue(k.handle(0x0D, 0, False))  # the release of Enter stays hidden
 
     def test_provider_icons(self):
         from provider_icons import provider_icon

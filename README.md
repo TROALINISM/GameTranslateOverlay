@@ -35,7 +35,7 @@ Changes apply immediately. Scroll with the wheel or arrow keys. Press Esc to lea
 
 ### Replying in another language
 Right-click the tray icon → **Send my replies in** → pick the language the other players speak.
-Press **Ctrl+Shift+Y**, type in your own language, and press **Enter**. The app switches back to the game, types the translation and presses Enter.
+Press **Ctrl+Shift+Y**, type in your own language, and press **Enter**. The app types the translation into the game and presses Enter. The box is ready for typing right away and the game's chat box stays open behind it. Switching to another window cancels the reply.
 If your game needs a key to open chat first (for example `Enter` or `T`), set `"reply_chat_key"` in the settings file.
 
 ## Tips and troubleshooting
