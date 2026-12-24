@@ -43,6 +43,8 @@
 | **Ctrl+Shift+T** | Show or hide the translation |
 | **Ctrl+Shift+Y** | Write a reply that is translated and typed into the game |
 
+You can change these in **Control panel → Tools**.
+
 Windows may show "Windows protected your PC", because the app is not code-signed. If you downloaded it from this page, choose **More info → Run anyway**.
 
 ## Good to know
