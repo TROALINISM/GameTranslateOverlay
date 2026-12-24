@@ -27,7 +27,7 @@ class UiTest(unittest.TestCase):
         self.addCleanup(app.root.destroy)
         app.cfg = copy.deepcopy(overlay.DEFAULT_CFG)
         app.enabled = False
-        app.panel = app.reply_win = None
+        app.panel = app.reply_win = app.recording = None
         app.engine_used = "-"
         app.update_info = None
         app.update_busy = overlay.threading.Lock()
@@ -339,6 +339,62 @@ class UiTest(unittest.TestCase):
             app.place_overlay()
         app.root.update_idletasks()
         self.assertGreaterEqual(int(app.overlay.geometry().split("+")[2]), 130)
+
+    def test_hotkey_recorder(self):
+        def record(*events):
+            rec = overlay.HotkeyRecorder()
+            return [r for r in (rec.feed(*e) for e in events) if r]
+        self.assertEqual(record((True, "left ctrl"), (True, "shift"), (True, "K")), ["ctrl+shift+k"])
+        self.assertEqual(record((True, "alt"), (False, "alt"), (True, "f8")), ["f8"])
+        self.assertEqual(record((True, "shift"), (True, "!", 2)), ["shift+1"])
+        self.assertEqual(record((True, "esc")), ["cancel"])
+        self.assertEqual(record((True, "ctrl"), (True, "esc")), ["ctrl+esc"])
+        cfg = overlay.DEFAULT_CFG
+        self.assertIsNone(overlay.check_hotkey(cfg, "hotkey_toggle", "f8"))
+        self.assertIsNone(overlay.check_hotkey(cfg, "hotkey_toggle", "ctrl+t"))
+        self.assertIn("type", overlay.check_hotkey(cfg, "hotkey_toggle", "k"))
+        self.assertIn("type", overlay.check_hotkey(cfg, "hotkey_toggle", "space"))
+        self.assertIn("already used", overlay.check_hotkey(cfg, "hotkey_toggle", "ctrl+shift+r"))
+        self.assertIsNone(overlay.check_hotkey(cfg, "hotkey_toggle", "ctrl+shift+t"))
+
+    def test_change_hotkey(self):
+        app = self.app
+        app.handle("panel")
+        app.panel.activate(("page", 3))
+        bind = ("bind", "hotkey_reply")
+        for _ in range(app.panel.maximum + 1):  # every row can be reached by scrolling
+            if bind in dict(app.panel.art.hits).values():
+                break
+            app.panel.scroll(1)
+        self.assertIn(bind, dict(app.panel.art.hits).values())
+        app.panel.activate(bind)
+        hooks = []
+        with patch.object(overlay.keyboard, "hook", lambda f, suppress: hooks.append(f) or Mock()), \
+                patch.object(overlay.keyboard, "remove_hotkey"):
+            app.handle(app.cmds.get_nowait())
+        self.assertEqual(app.recording, "hotkey_reply")
+        self.assertIn("Press the new keys", str(list(panel.rows(app, 3))))
+        event = lambda down, name: SimpleNamespace(event_type="down" if down else "up", name=name, scan_code=None)
+        self.assertFalse(hooks[0](event(True, "ctrl")))  # swallowed
+        hooks[0](event(True, "f9"))
+        app.handle(app.cmds.get_nowait())
+        self.assertEqual((app.recording, app.cfg["hotkey_reply"]), (None, "ctrl+f9"))
+        app.register_hotkeys.assert_called()
+        # a clash is refused and the old hotkey stays
+        with patch.object(overlay.keyboard, "hook", lambda f, suppress: hooks.append(f) or Mock()), \
+                patch.object(overlay.keyboard, "remove_hotkey"):
+            app.handle(("bind", "hotkey_toggle"))
+        hooks[-1](event(True, "ctrl")), hooks[-1](event(True, "f9"))
+        app.handle(app.cmds.get_nowait())
+        self.assertEqual(app.cfg["hotkey_toggle"], "ctrl+shift+t")
+        self.assertIn("already used", app.notify.call_args[0][0])
+        # closing the panel while recording cancels
+        with patch.object(overlay.keyboard, "hook", return_value=Mock()), patch.object(overlay.keyboard, "remove_hotkey"):
+            app.handle(("bind", "hotkey_region"))
+        app.panel.close()
+        app.handle(app.cmds.get_nowait())
+        self.assertIsNone(app.recording)
+        self.assertEqual(app.cfg["hotkey_region"], "ctrl+shift+r")
 
     def test_provider_icons(self):
         from provider_icons import provider_icon

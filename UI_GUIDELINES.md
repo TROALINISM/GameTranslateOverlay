@@ -36,7 +36,7 @@ take focus, cover the game, or open by itself, except where stated below.
 
 The control panel opens only on request. Existing tray actions remain available. Settings marked
 Menu are also in the panel. The panel additionally exposes interval, font_size, opacity, max_lines,
-reply_send and start_visible. The hotkeys and reply_chat_key remain file-only.
+reply_send, start_visible and the three hotkeys. `reply_chat_key` remains file-only.
 
 ## 4. Actions (complete list)
 
@@ -52,6 +52,7 @@ All UI triggers an action by putting a command on `App.cmds`. `App.handle` runs 
 | Turn a translator on or off | `("engine", engine_id)` | | Flips the state. The last enabled one cannot be turned off |
 | Run self-test | `"selftest"` | | Takes seconds. Result in a message box |
 | Test all translators | `"testengines"` | | Up to about a minute. Notification first, then a message box |
+| Change a hotkey | `("bind", key)` | | `key` is `hotkey_toggle`, `hotkey_region` or `hotkey_reply`. The next key combination becomes the hotkey; Esc cancels, and so do closing the panel or 15 seconds without a key. While it waits, `App.recording` holds `key`, other programs get no keys and no hotkey fires. A clash or a single typing key is refused with a notification. Do not record keys in UI code |
 | Reload settings file | `"reload"` | | Re-reads `config.json` after a manual edit |
 | Check for updates | `"update"` | | Always available, also when the automatic check is off. Asks GitHub, then shows a message box: newest version, or a question whether to install. Label it "Update to version X" while `App.update_info` is set |
 | Quit | `"quit"` | | |
@@ -78,9 +79,9 @@ today. "File" means it works but can only be changed in `config.json`; a new UI 
 | `font_size` | whole number above 0 | `13` | Panel | Overlay text size |
 | `opacity` | 0 to 1 (near 0 is invisible) | `0.85` | Panel | Whole overlay, text included |
 | `max_lines` | whole number, 1 or more | `12` | Panel | Most recent chat lines kept |
-| `hotkey_toggle` | `keyboard` library format | `ctrl+shift+t` | File | |
-| `hotkey_region` | same | `ctrl+shift+r` | File | |
-| `hotkey_reply` | same | `ctrl+shift+y` | File | |
+| `hotkey_toggle` | `keyboard` library format | `ctrl+shift+t` | Panel | Set with the `("bind", key)` action, not `("set", …)` |
+| `hotkey_region` | same | `ctrl+shift+r` | Panel | same |
+| `hotkey_reply` | same | `ctrl+shift+y` | Panel | same |
 | `reply_chat_key` | key name, or `""` for none | `""` | File | Pressed to open the game's chat before typing |
 | `reply_send` | true / false | `true` | Panel | Press Enter after typing the reply |
 | `start_visible` | true / false | `false` | Panel | Show the overlay at launch. Needs an area already set |
@@ -90,7 +91,6 @@ Rules for settings:
 - Apply changes through `("set", key, value)`. Do not write `config.json` from UI code.
 - Check values before sending them: numbers as numbers, within the limits above.
 - `target_lang`, `source_lang` and `reply_lang` are three different settings. Never merge them.
-- When recording a new hotkey, the current hotkeys must not fire. That needs new code.
 - A new setting must be added to `DEFAULT_CFG`, or `load_cfg` drops it.
 
 ## 6. Data the UI can show
@@ -136,7 +136,7 @@ Long lists need care:
 - A box of 20 x 10 pixels or smaller counts as cancelled
 - The overlay is hidden while picking and comes back if it was on
 
-**Notifications that exist:** app started (with the hotkeys), settings reloaded, invalid hotkey, last
+**Notifications that exist:** app started (with the hotkeys), hotkey changed, hotkey refused, settings reloaded, invalid hotkey, last
 translator cannot be turned off, all translators failed (at most once a minute), reply could not be
 translated, reply target window closed or changed, translator test started, new version available, update downloading, updated, update failed.
 

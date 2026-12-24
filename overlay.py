@@ -33,12 +33,12 @@ import engines
 import key_capture
 import updater
 from branding import icon, MINT, NAVY, WHITE
-from panel import Panel, CARD, MUTED
+from panel import Panel, CARD, HOTKEYS, MUTED
 from languages import COMMON, LANGS, RTL, rtl_layout
 from provider_icons import provider_icon
 
 APP_NAME = "GameTranslateOverlay"
-VERSION = "1.4.3"
+VERSION = "1.5.0"
 
 # ---------------------------------------------------------------- setup
 try:  # make tkinter and screen-capture coordinates agree on scaled displays
@@ -134,6 +134,59 @@ def hide_from_capture(win, hide):
     u32 = ctypes.windll.user32
     return bool(u32.SetWindowDisplayAffinity(ctypes.c_void_p(u32.GetAncestor(win.winfo_id(), 2)),
                                              0x11 if hide else 0))  # WDA_EXCLUDEFROMCAPTURE
+
+
+MODIFIERS = {"ctrl", "alt", "shift", "windows"}
+# Typing keys need a modifier, or the hotkey would fire while chatting
+NEEDS_MODIFIER = {"space", "enter", "tab", "backspace", "delete", "caps lock", "up", "down", "left", "right"}
+
+
+def unshifted(scan_code, name):
+    """The key's own name, as printed on it, instead of the character Shift makes."""
+    try:
+        import keyboard._winkeyboard as table
+        table._setup_name_tables()
+        names = table.to_name.get(next(k for k in table.to_name if k[0] == scan_code and k[3] == ()), [])
+        return next(n.lower() for n in names if n.isprintable() and n.strip())
+    except Exception:
+        return name
+
+
+class HotkeyRecorder:
+    """Turns key events into a hotkey such as "ctrl+shift+k". feed() returns the hotkey,
+    "cancel" (Esc), or None while keys are still coming."""
+
+    def __init__(self):
+        self.held = set()
+
+    def feed(self, down, name, scan_code=None):
+        name = (name or "unknown").lower()
+        if "shift" in self.held and len(name) == 1 and scan_code is not None:
+            name = unshifted(scan_code, name)  # Shift+1 arrives as "!"
+        name = keyboard.get_hotkey_name([name])
+        if name in MODIFIERS:
+            (self.held.add if down else self.held.discard)(name)
+            return None
+        if not down:
+            return None
+        if name == "esc" and not self.held:
+            return "cancel"
+        return keyboard.get_hotkey_name([*self.held, name])
+
+
+def check_hotkey(cfg, key, value):
+    """Problem with a new hotkey, as a message, or None if it can be used."""
+    parts = value.split("+")
+    if not set(parts) & MODIFIERS and (len(parts[-1]) == 1 or parts[-1] in NEEDS_MODIFIER):
+        return f"{value.upper()} would fire while you type. Add Ctrl, Alt or Shift."
+    for other, label in HOTKEYS.items():
+        if other != key and cfg[other] == value:
+            return f"{value.upper()} is already used for {label}."
+    try:
+        keyboard.parse_hotkey(value)
+    except Exception:
+        return f"{value.upper()} cannot be used as a hotkey."
+    return None
 
 
 def focus_window(hwnd):
@@ -318,6 +371,7 @@ class App:
         self.engine_used = "-"
         self.reply_win = None
         self.panel = None
+        self.recording = None       # hotkey setting being recorded
         self.update_info = None          # a newer release, see updater.check
         self.update_busy = threading.Lock()
         self.update_wake = threading.Event()
@@ -418,7 +472,39 @@ class App:
         except Exception:
             pass
 
+    def record_hotkey(self, key):
+        """Next key combination becomes the hotkey. Keys are kept from other programs meanwhile."""
+        if self.recording:
+            self.stop_recording()
+        for h in getattr(self, "_hotkeys", []):  # the old hotkeys must not fire now
+            keyboard.remove_hotkey(h)
+        self._hotkeys = []
+        self.recording = key
+        recorder = HotkeyRecorder()
+
+        def on_key(event):
+            result = recorder.feed(event.event_type == "down", event.name, event.scan_code)
+            if result:
+                self.cmds.put(("bound", key, result))
+            return False  # swallow the key
+        self._record_hook = keyboard.hook(on_key, suppress=True)
+        # A stuck hook would block the whole keyboard, so give up after a while
+        self._record_timer = self.root.after(15000, lambda: self.cmds.put(("bound", key, "cancel")))
+
+    def stop_recording(self):
+        if not self.recording:
+            return
+        self.recording = None
+        self.root.after_cancel(self._record_timer)
+        try:
+            self._record_hook()  # removes the hook
+        except Exception as e:
+            log.error("could not remove the recording hook: %s", e)
+        self.register_hotkeys()
+
     def register_hotkeys(self):
+        if self.recording:
+            return
         for h in getattr(self, "_hotkeys", []):
             try:
                 keyboard.remove_hotkey(h)
@@ -553,6 +639,18 @@ class App:
                 _, rep = test_engines(self.cfg)
                 ctypes.windll.user32.MessageBoxW(None, rep, "Game Translate Overlay - translators", 0x40)
             threading.Thread(target=run, daemon=True).start()
+        elif isinstance(cmd, tuple) and cmd[0] == "bind":
+            self.record_hotkey(cmd[1])
+        elif isinstance(cmd, tuple) and cmd[0] == "bound":
+            self.stop_recording()
+            key, value = cmd[1:]
+            problem = value != "cancel" and check_hotkey(self.cfg, key, value)
+            if problem:
+                self.notify(problem)
+            elif value != "cancel":
+                self.cfg[key] = value
+                self.apply_cfg()
+                self.notify(f"{HOTKEYS[key]}: {value.upper()}")
         elif cmd == "reload":
             self.cfg = load_cfg()
             self.apply_cfg()
@@ -838,6 +936,7 @@ class App:
     # ---------- lifecycle
     def quit(self):
         self.quitting = True
+        self.stop_recording()
         try:
             keyboard.unhook_all()
         except Exception:

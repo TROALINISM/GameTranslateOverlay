@@ -76,7 +76,7 @@ See [the full list, scores and limits](TRANSLATORS.md).
 | Lines start with `⚠` | Every translator failed. Check your internet connection, set **Chat language**, or wait a few minutes if you were rate-limited |
 | The translation is nonsense | Set **Chat language** instead of *Auto-detect*, and check the OCR language |
 | Hotkeys do nothing in the game | The game probably runs as administrator. Close the app, then right-click it → **Run as administrator** |
-| A hotkey clashes with the game | Change it in the settings file (below) |
+| A hotkey clashes with the game | Change it in **Control panel → Tools** (below) |
 | The reply is not typed | The game may block simulated typing. Also check that its chat box was open |
 | "Failed to load Python DLL" | The app was moved out of its folder or run from inside the zip. Extract it again |
 | It says it is already running | Look for the icon behind the **^** arrow in the tray |
@@ -85,7 +85,11 @@ See [the full list, scores and limits](TRANSLATORS.md).
 
 ## All settings
 
-Most settings are in the control panel. Update controls are in **Tools** and the tray menu. Hotkeys and `reply_chat_key` can only be changed in the settings file: **Tools → Open settings file**, edit, save, then **Reload settings file**. The file is `%APPDATA%\GameTranslateOverlay\config.json`.
+Most settings are in the control panel. Update controls are in **Tools** and the tray menu.
+
+**Hotkeys:** open **Control panel → Tools**, click the hotkey to change, then press the new keys, such as **Ctrl+Alt+F8**. Esc cancels. A combination that is already used, or a single typing key such as a letter or Space, is refused. **Ctrl+Shift+T** (show / hide translation) can be changed the same way.
+
+`reply_chat_key` can only be changed in the settings file: **Tools → Open settings file**, edit, save, then **Reload settings file**. The file is `%APPDATA%\GameTranslateOverlay\config.json`.
 
 | Setting | Default | Meaning |
 |---|---|---|

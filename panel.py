@@ -9,6 +9,9 @@ from PIL import Image, ImageDraw, ImageFont, ImageTk
 import engines
 from branding import icon, MINT, NAVY, WHITE
 from languages import LANGS
+
+HOTKEYS = {"hotkey_toggle": "Show / hide translation", "hotkey_region": "Select chat area",
+           "hotkey_reply": "Type a translated reply"}
 from provider_icons import provider_icon
 
 WIDTH = 416
@@ -197,6 +200,10 @@ def rows(app, page):
         yield title, "Check the latest GitHub release", "update", "\ue895"
         yield ("Check for updates automatically", "At startup and daily • Notify only",
                ("flip", "check_updates"), "\ue823", cfg["check_updates"])
+        for key, label in HOTKEYS.items():
+            waiting = app.recording == key
+            yield (label, "Press the new keys    •    Esc cancels" if waiting else cfg[key].upper() + "    •    Click to change",
+                   ("bind", key), "\ue765" if not waiting else "\ue7c8")
         yield "Open settings file", "Edit config.json", "config", "\ue713"
         yield "Reload settings file", "Apply manual edits", "reload", "\ue72c"
         yield "Run self-test", "Check OCR and translation", "selftest", "\ue73e"
@@ -250,6 +257,8 @@ class Panel:
         if self.animation:
             self.win.after_cancel(self.animation)
         self.win.after_cancel(self.poll_id)  # or Tk reports an error once the window is gone
+        if self.app.recording:  # nothing left on screen to say what the keys are for
+            self.app.cmds.put(("bound", self.app.recording, "cancel"))
         self.app.panel = None
         self.win.destroy()
 

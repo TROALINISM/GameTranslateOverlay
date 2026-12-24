@@ -1,5 +1,9 @@
 # What's new
 
+## 1.5.0
+
+- Change the hotkeys in **Control panel → Tools**: click one, then press the new keys. Esc cancels. Hotkeys already in use, and single typing keys such as a letter or Space, are refused.
+
 ## 1.4.3
 
 - The source code is now under the MIT licence. The app includes the licence texts of all its libraries, in `_internal\licenses`. Nothing changes in how the app works.
