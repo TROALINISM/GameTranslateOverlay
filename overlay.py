@@ -38,7 +38,7 @@ from languages import COMMON, LANGS, RTL, rtl_layout
 from provider_icons import provider_icon
 
 APP_NAME = "GameTranslateOverlay"
-VERSION = "1.5.0"
+VERSION = "1.5.1"
 
 # ---------------------------------------------------------------- setup
 try:  # make tkinter and screen-capture coordinates agree on scaled displays
@@ -599,8 +599,8 @@ class App:
                 lines = self.out.get_nowait()
                 if self.enabled:
                     self.stripe.config(bg="#FEBC2E" if lines and lines[0].startswith("⚠") else MINT)
-                    self.text = "\n".join(lines) if lines else "…"
-                    self.place_overlay()
+                    self.text = "\n".join(lines)
+                    self.show_overlay()
         except queue.Empty:
             pass
         self.root.after(50, self.pump)
@@ -721,14 +721,21 @@ class App:
         if self.enabled:
             self.worker.last_hash = None
             self.stripe.config(bg=MINT)
-            self.text = "…"
+            self.text = ""  # hidden until the first text is found
+            self.show_overlay()
+        else:
+            self.overlay.withdraw()
+        self.tray.icon = self.icon_image()
+        self.tray.update_menu()
+
+    def show_overlay(self):
+        """Shows the overlay while there is text, and hides it while there is none."""
+        if self.enabled and self.text:
             self.place_overlay()
             self.overlay.deiconify()
             self.overlay.attributes("-topmost", True)
         else:
             self.overlay.withdraw()
-        self.tray.icon = self.icon_image()
-        self.tray.update_menu()
 
     def place_overlay(self):
         if not self.cfg["region"]:
@@ -795,7 +802,7 @@ class App:
                 self.enabled = False
                 self.toggle()
             elif was_on:
-                self.overlay.deiconify()
+                self.show_overlay()
 
         def down(e):
             st["x"], st["y"] = e.x, e.y

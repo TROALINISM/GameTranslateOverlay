@@ -33,7 +33,7 @@ class UiTest(unittest.TestCase):
         app.update_busy = overlay.threading.Lock()
         app.update_wake = overlay.threading.Event()
         app.ocr_langs = ["en-US", "ar-SA"]
-        app.cmds = queue.Queue()
+        app.cmds, app.out, app.quitting = queue.Queue(), queue.Queue(), False
         app.tray = Mock()
         app.worker = Mock()
         app.notify = Mock()
@@ -85,8 +85,18 @@ class UiTest(unittest.TestCase):
     def test_overlay(self):
         app = self.app
         app.cfg["region"] = [50, 70, 320, 80]
-        app.toggle()
-        self.assertEqual(app.label["text"], "…")
+        shown = []
+        with patch.object(app.overlay, "deiconify", lambda: shown.append(True)), \
+                patch.object(app.overlay, "withdraw", lambda: shown.append(False)):
+            app.toggle()
+            self.assertEqual(shown, [False])  # on, but nothing to show yet
+            for lines, visible in ((["Hello"], True), ([], False), (["Hi", "GG"], True)):
+                app.out.put(lines)
+                with patch.object(app.root, "after"):
+                    app.pump()
+                self.assertEqual(shown[-1], visible, lines)
+            self.assertEqual(app.label["text"], "Hi\nGG")
+            self.assertNotIn("\u2026", app.label["text"])
         for position, _ in panel.POSITIONS:
             app.handle(("set", "position", position))
         user = overlay.ctypes.windll.user32

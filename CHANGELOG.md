@@ -1,5 +1,9 @@
 # What's new
 
+## 1.5.1
+
+- The overlay now hides while there is no text, instead of showing `…`. It appears as soon as text is found. The tray icon still shows when it is on.
+
 ## 1.5.0
 
 - Change the hotkeys in **Control panel → Tools**: click one, then press the new keys. Esc cancels. Hotkeys already in use, and single typing keys such as a letter or Space, are refused.

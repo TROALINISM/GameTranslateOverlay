@@ -120,7 +120,7 @@ Long lists need care:
 ## 7. States and messages that must be handled
 
 **Overlay**
-- Just turned on, or no text found: shows `…`
+- Just turned on, or no text found: the overlay is hidden (`App.show_overlay`). Only the tray icon shows it is on
 - Working: one translated line per chat line, newest last
 - Every translator failed: the original lines, each starting with `⚠`
 - Off: not on screen at all

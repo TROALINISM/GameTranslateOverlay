@@ -72,7 +72,7 @@ See [the full list, scores and limits](TRANSLATORS.md).
 | Problem | What to do |
 |---|---|
 | The overlay is not visible in the game | Use borderless or windowed mode. Check that the tray icon is mint |
-| It shows only `…` | No text was found. Select a tighter area around the chat, and check the OCR language |
+| The tray icon is mint but no overlay appears | No text was found. The overlay only appears when there is text. Select a tighter area around the chat, and check the OCR language |
 | Lines start with `⚠` | Every translator failed. Check your internet connection, set **Chat language**, or wait a few minutes if you were rate-limited |
 | The translation is nonsense | Set **Chat language** instead of *Auto-detect*, and check the OCR language |
 | Hotkeys do nothing in the game | The game probably runs as administrator. Close the app, then right-click it → **Run as administrator** |
